@@ -18,12 +18,18 @@ export default async function handler(
     res.status(200).json({ syncedLyrics: '', plainLyrics: '', instrumental: false })
     return
   }
-  const lyrics = await fetchLyrics({
-    title,
-    artist,
-    album: param(req.query.album).slice(0, 120),
-    duration: Number(param(req.query.duration)) || 0,
-  })
-  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
-  res.status(200).json(lyrics)
+  try {
+    const lyrics = await fetchLyrics({
+      title,
+      artist,
+      album: param(req.query.album).slice(0, 120),
+      duration: Number(param(req.query.duration)) || 0,
+    })
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
+    res.status(200).json(lyrics)
+  } catch {
+    // If lrclib.net or iTunes is unreachable, return empty lyrics
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
+    res.status(200).json({ syncedLyrics: '', plainLyrics: '', instrumental: false })
+  }
 }
