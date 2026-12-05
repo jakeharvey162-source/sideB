@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import {
-  FILTER_OPTIONS,
   FRAME_OPTIONS,
   stripInput,
   type Draft,
 } from '../lib/draft'
 import { CSS_FILTERS } from '../lib/strip'
-import { GRAIN_FILTERS } from '../../shared/filters'
+import { FILTER_OPTIONS, GRAIN_FILTERS } from '../../shared/filters'
 import type { FilterId } from '../../shared/types'
 import { SoundToggle, StripCanvas, ThemeTag } from './bits'
 

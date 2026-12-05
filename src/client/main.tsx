@@ -43,9 +43,12 @@ function parseRoute(): Route {
 
 function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute())
-  const [screen, setScreen] = useState<Screen>(() =>
-    parseRoute().name === 'home' ? 'landing' : 'loading',
-  )
+  const [screen, setScreen] = useState<Screen>(() => {
+    const name = parseRoute().name
+    if (name === 'home') return 'landing'
+    if (name === 'booth') return 'capture'
+    return 'loading'
+  })
   const [draft, setDraft] = useState<Draft>(DEFAULT_DRAFT)
   const [posesA, setPosesA] = useState<string[]>([])
   const [posesB, setPosesB] = useState<string[]>([])

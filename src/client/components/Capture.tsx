@@ -122,17 +122,49 @@ export function Capture({
   // shows the exact baked look before the shutter fires.
   const liveCss = filterSpec.css
 
-  function captureShot(index: number): string {
+  /**
+   * Filter/demo path: bake the same ctx.filter (and grain) into a data URL so
+   * demo-mode shots match the camera preview exactly.
+   */
+  function bakeDataUrl(src: string, filter: string, grain: boolean): Promise<string> {
+    return new Promise<string>((resolve) => {
+      const img = new Image()
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        canvas.width = img.width
+        canvas.height = img.height
+        const g = canvas.getContext('2d')!
+        g.filter = filter
+        g.drawImage(img, 0, 0)
+        if (grain) applyGrain(g, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.76))
+      }
+      img.onerror = () => resolve(src)
+      img.src = src
+    })
+  }
+
+  function applyGrain(g: CanvasRenderingContext2D, w: number, h: number) {
+    const count = Math.min(5000, Math.round((w * h) / 900))
+    for (let i = 0; i < count; i++) {
+      const dark = (Math.random() * 2 | 0) === 0
+      g.fillStyle = dark ? 'rgba(0,0,0,0.13)' : 'rgba(255,255,255,0.12)'
+      g.fillRect(Math.random() * w, Math.random() * h, 1.1, 1.1)
+    }
+  }
+
+  function captureShot(index: number): Promise<string> {
     if (demo) {
       const portrait = demoPortrait(demoSeed + index, side)
-      if (!filterSpec.grain && filterSpec.ctx === 'none') return portrait
-      return portrait
+      return bakeDataUrl(portrait, filterSpec.ctx, filterSpec.grain)
     }
     const video = videoRef.current
-    if (!video || !video.videoWidth) return ''
+    if (!video || !video.videoWidth) return Promise.resolve('')
     // Bake the active filter into the pixels (ctx.filter) and mix film grain
     // for the two filmy looks, so the captured frame matches the preview.
-    return bakeFrame(video, filterSpec.ctx, filterSpec.grain, 600, 800)
+    return Promise.resolve(
+      bakeFrame(video, filterSpec.ctx, filterSpec.grain, 600, 800),
+    )
   }
 
   const waitForVideo = async () => {
@@ -168,7 +200,7 @@ export function Capture({
       window.setTimeout(() => {
         if (mounted.current) setFlash(false)
       }, 460)
-      const raw = captureShot(index)
+      const raw = await captureShot(index)
       if (!raw) {
         notify('The camera did not hand over a frame. Try demo mode.')
         cancelled.current = true
