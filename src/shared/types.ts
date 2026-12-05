@@ -1,7 +1,13 @@
 export type Mode = 'solo' | 'coop'
-export type Layout = 'strip' | 'grid' | 'album'
+export type Layout = 'strip' | 'grid' | 'album' | 'cdcase'
 export type ThemeId = 'editorial' | 'velvet'
-export type FilterId = 'original' | 'bw' | 'vintage' | 'glow'
+export type FilterId =
+  | 'original'
+  | 'bw'
+  | 'vintage'
+  | 'glow'
+  | 'twentyk'
+  | 'faded'
 export type FrameId = 'black' | 'white' | 'lace' | 'checker'
 
 /** A song picked from the iTunes catalogue, or a local upload. */
@@ -31,6 +37,7 @@ export type Booth = {
   nameB: string
   showDate: boolean
   showCities: boolean
+  showGrain: boolean
   posesA: string[]
   posesB: string[]
   createdAt: number

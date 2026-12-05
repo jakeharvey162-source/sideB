@@ -14,6 +14,7 @@ import {
   saveRightHalf,
 } from './lib/api'
 import { DEFAULT_DRAFT, draftFromBooth, type Draft } from './lib/draft'
+import type { FilterId } from '../shared/types'
 import { readHashBooth, serverLink, statelessLink } from './lib/session'
 
 type Route =
@@ -54,6 +55,7 @@ function App() {
   const [shareLink, setShareLink] = useState('')
   const [retakeIndex, setRetakeIndex] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
+  const [hostFilter, setHostFilter] = useState<FilterId>('original')
   const [toast, setToast] = useState('')
   const [copied, setCopied] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -109,6 +111,7 @@ function App() {
       setShareLink(stateless ? statelessLink(booth) : serverLink(booth.id))
       setRole('guest')
       setRetakeIndex(null)
+      setHostFilter(booth.filter)
       setScreen(booth.posesB.length === 4 ? 'result' : 'capture')
     }
 
@@ -148,6 +151,7 @@ function App() {
     setLocalBooth(null)
     setShareLink('')
     setRole('host')
+    setHostFilter('original')
     setRetakeIndex(null)
     setCopied(false)
     go('/booth')
@@ -301,6 +305,7 @@ function App() {
           posesA={posesA}
           posesB={posesB}
           saving={saving}
+          hostFilter={hostFilter}
           onChange={onChange}
           onRetake={(index) => {
             setRetakeIndex(index)

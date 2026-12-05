@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { stripInput, type Draft } from '../lib/draft'
 import {
+  createCoverCanvas,
   createStripCanvas,
   createWallpaperCanvas,
   downloadCanvas,
@@ -34,7 +35,11 @@ export function Result({
   const combined = draft.mode === 'coop' ? [...posesA, ...posesB] : posesA
   const input = stripInput(draft, combined)
   const track = draft.track
-  const [busy, setBusy] = useState<'strip' | 'wallpaper' | null>(null)
+  const [busy, setBusy] = useState<'strip' | 'wallpaper' | 'cover' | null>(null)
+  const [heroIndex, setHeroIndex] = useState(0)
+  const solo = draft.mode === 'solo'
+  const own = role === 'guest' ? posesB : posesA
+  const coverHero = own[heroIndex] ?? own[0] ?? ''
 
   const downloadStrip = async () => {
     if (busy) return
@@ -59,6 +64,20 @@ export function Result({
       notify('Phone wallpaper saved at 1080 × 1920.')
     } catch {
       notify('The wallpaper did not render. Try again.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const downloadCover = async () => {
+    if (busy || !coverHero) return
+    setBusy('cover')
+    try {
+      const canvas = await createCoverCanvas(input, coverHero, 1)
+      downloadCanvas(canvas, stripFilename(input).replace('.png', '-cover.png'))
+      notify('Album cover saved at 1080 × 1080.')
+    } catch {
+      notify('The cover did not render. Try again.')
     } finally {
       setBusy(null)
     }
@@ -141,16 +160,47 @@ export function Result({
           onClick={() => void downloadStrip()}
           disabled={busy !== null}
         >
-          {busy === 'strip' ? 'Rendering…' : 'Download Strip (PNG)'}
+          {busy === 'strip' ? 'Rendering…' : 'Save This Strip'}
         </button>
-        <button
-          type="button"
-          className="cta large outline"
-          onClick={() => void downloadWallpaper()}
-          disabled={busy !== null}
-        >
-          {busy === 'wallpaper' ? 'Rendering…' : 'Save Phone Wallpaper'}
-        </button>
+        {solo ? (
+          <button
+            type="button"
+            className="cta large outline"
+            onClick={() => void downloadCover()}
+            disabled={busy !== null}
+          >
+            {busy === 'cover' ? 'Rendering…' : 'Save Album Cover (1080×1080)'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="cta large outline"
+            onClick={() => void downloadWallpaper()}
+            disabled={busy !== null}
+          >
+            {busy === 'wallpaper' ? 'Rendering…' : 'Save Phone Wallpaper'}
+          </button>
+        )}
+
+        {solo && own.length > 0 && (
+          <div className="hero-pick">
+            <span className="micro-label">Hero pose for the cover</span>
+            <div className="hero-thumbs">
+              {own.map((pose, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`hero-thumb ${heroIndex === i ? 'on' : ''}`}
+                  onClick={() => setHeroIndex(i)}
+                  aria-pressed={heroIndex === i}
+                >
+                  <img src={pose} alt={`Hero ${i + 1}`} />
+                  <span>{i + 1}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {link && (
           <button type="button" className="quiet" onClick={onCopyLink}>
             {copied ? 'Link copied ✓' : 'Copy booth link'}

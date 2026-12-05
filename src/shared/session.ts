@@ -17,9 +17,16 @@ export const SESSION_TTL_SECONDS = 48 * 60 * 60
 export const ID_SHAPE = /^[a-z0-9]{6,24}$/
 
 export const MODES: Mode[] = ['solo', 'coop']
-export const LAYOUTS: Layout[] = ['strip', 'grid', 'album']
+export const LAYOUTS: Layout[] = ['strip', 'grid', 'album', 'cdcase']
 export const THEMES: ThemeId[] = ['editorial', 'velvet']
-export const FILTERS: FilterId[] = ['original', 'bw', 'vintage', 'glow']
+export const FILTERS: FilterId[] = [
+  'original',
+  'bw',
+  'vintage',
+  'glow',
+  'twentyk',
+  'faded',
+]
 export const FRAMES: FrameId[] = ['black', 'white', 'lace', 'checker']
 
 const oneOf = <T extends string>(value: unknown, allowed: T[]): T | null =>
@@ -97,11 +104,17 @@ export function readDraft(value: unknown): BoothDraft | null {
   if (!mode || !layout || !theme || !filter || !frame || !posesA) return null
   if (typeof body.showDate !== 'boolean') return null
   if (typeof body.showCities !== 'boolean') return null
+  if (body.showGrain !== undefined && typeof body.showGrain !== 'boolean') return null
   if (totalBytes(posesA) > MAX_TOTAL) return null
   return {
     mode,
     // The album collector footer is a solo layout.
-    layout: mode === 'coop' ? (layout === 'album' ? 'strip' : layout) : layout,
+    layout:
+      mode === 'coop'
+        ? layout === 'album' || layout === 'cdcase'
+          ? 'strip'
+          : layout
+        : layout,
     theme,
     filter,
     frame,
@@ -112,6 +125,7 @@ export function readDraft(value: unknown): BoothDraft | null {
     nameB: text(body.nameB, 24),
     showDate: body.showDate,
     showCities: body.showCities,
+    showGrain: body.showGrain ?? true,
     posesA,
   }
 }
@@ -122,6 +136,7 @@ export type RightHalf = {
   frame: FrameId
   showDate: boolean
   showCities: boolean
+  showGrain: boolean
   cityB: string
   nameB: string
 }
@@ -138,6 +153,7 @@ export function readRightHalf(
   if (!posesB || !filter || !frame) return null
   if (typeof body.showDate !== 'boolean') return null
   if (typeof body.showCities !== 'boolean') return null
+  if (body.showGrain !== undefined && typeof body.showGrain !== 'boolean') return null
   if (totalBytes(posesB) + totalBytes(existing.posesA) > MAX_TOTAL) return null
   return {
     posesB,
@@ -145,6 +161,7 @@ export function readRightHalf(
     frame,
     showDate: body.showDate,
     showCities: body.showCities,
+    showGrain: body.showGrain ?? true,
     cityB: text(body.cityB, 40, existing.cityB || 'Elsewhere'),
     nameB: text(body.nameB, 24, existing.nameB),
   }

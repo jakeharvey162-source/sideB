@@ -6,6 +6,8 @@ import {
   type Draft,
 } from '../lib/draft'
 import { CSS_FILTERS } from '../lib/strip'
+import { GRAIN_FILTERS } from '../../shared/filters'
+import type { FilterId } from '../../shared/types'
 import { SoundToggle, StripCanvas, ThemeTag } from './bits'
 
 type Props = {
@@ -19,6 +21,8 @@ type Props = {
   onRetakeAll: () => void
   onFinish: () => void
   onBack: () => void
+  /** The host's chosen filter, for co-op guests who want to match it. */
+  hostFilter?: FilterId
 }
 
 export function Studio({
@@ -32,6 +36,7 @@ export function Studio({
   onRetakeAll,
   onFinish,
   onBack,
+  hostFilter,
 }: Props) {
   const own = role === 'guest' ? posesB : posesA
   const combined =
@@ -124,6 +129,16 @@ export function Studio({
             <div className="control-head">
               <span className="section-num">01</span>
               <h2>Film look</h2>
+              {draft.mode === 'coop' && role === 'guest' && hostFilter && (
+                <button
+                  type="button"
+                  className={`pill ${draft.filter === hostFilter ? 'on' : ''}`}
+                  onClick={() => onChange({ filter: hostFilter })}
+                  title="Use the same filter as the other half"
+                >
+                  {draft.filter === hostFilter ? 'Matched' : 'Match the other half'}
+                </button>
+              )}
             </div>
             <div className="filter-grid">
               {FILTER_OPTIONS.map((filter) => (
@@ -207,6 +222,22 @@ export function Studio({
                   type="checkbox"
                   checked={draft.showCities}
                   onChange={(e) => onChange({ showCities: e.target.checked })}
+                />
+                <span className="switch" aria-hidden="true" />
+              </label>
+              <label className="switch-row">
+                <span>
+                  <strong>Film grain</strong>
+                  <small>
+                    {GRAIN_FILTERS.has(draft.filter)
+                      ? 'Adds the printed-film texture to 90s Warm Film and Seoul B&W'
+                      : 'On by default; the filmy filters add grain automatically'}
+                  </small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={draft.showGrain}
+                  onChange={(e) => onChange({ showGrain: e.target.checked })}
                 />
                 <span className="switch" aria-hidden="true" />
               </label>

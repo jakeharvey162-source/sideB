@@ -1,4 +1,6 @@
 import type { Booth, FilterId, FrameId, Track } from '../../shared/types'
+import { CSS_FILTERS as ENGINE_CSS_FILTERS, FILTERS, FILTER_OPTIONS, GRAIN_FILTERS } from '../../shared/filters'
+
 
 export type StripInput = {
   mode: Booth['mode']
@@ -12,6 +14,7 @@ export type StripInput = {
   nameB: string
   showDate: boolean
   showCities: boolean
+  showGrain: boolean
   track: Track | null
   lyric: string
   poses: string[]
@@ -114,14 +117,7 @@ function metrics(o: StripInput): Metrics {
   }
 }
 
-const CSS_FILTER: Record<FilterId, string> = {
-  original: 'none',
-  bw: 'grayscale(1) contrast(1.28) brightness(1.04)',
-  vintage: 'sepia(0.34) saturate(1.16) contrast(0.92) brightness(1.06)',
-  glow: 'brightness(1.09) contrast(0.88) saturate(1.08)',
-}
-
-export const CSS_FILTERS = CSS_FILTER
+export const CSS_FILTERS = ENGINE_CSS_FILTERS
 
 function loadImage(
   src: string,
@@ -160,7 +156,7 @@ function applyFilter(
   w: number,
   h: number,
 ) {
-  g.filter = CSS_FILTER[filter]
+  g.filter = CSS_FILTERS[filter]
   drawCover(g, img, x, y, w, h)
   g.filter = 'none'
   if (filter === 'glow') {
@@ -414,6 +410,8 @@ export async function createStripCanvas(
   if (o.frame === 'lace') drawLace(g, W, H, style)
   if (o.frame === 'black' || o.frame === 'white')
     drawGrain(g, W, H, o.frame === 'black')
+  if (o.showGrain && GRAIN_FILTERS.has(o.filter))
+    drawGrain(g, W, H, o.filter === 'bw')
 
   // Header
   g.fillStyle = style.ink
@@ -567,6 +565,177 @@ export function downloadCanvas(canvas: HTMLCanvasElement, filename: string) {
 export function stripFilename(o: StripInput) {
   const city = (o.mode === 'coop' ? `${o.cityA}-${o.cityB}` : o.cityA) || 'booth'
   return `sideb-${city.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`
+}
+
+
+/**
+ * The Option B output: a single square 1080×1080 album-cover card built from
+ * one hero pose, the song's official album thumbnail, the title/artist and the
+ * user's favourite lyric stamped at the bottom.
+ */
+export async function createCoverCanvas(
+  o: StripInput,
+  hero: string,
+  scale = 1,
+): Promise<HTMLCanvasElement> {
+  try {
+    await document.fonts.ready
+  } catch {
+    /* fonts are optional */
+  }
+  const W = 1080
+  const H = 1080
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(W * scale)
+  canvas.height = Math.round(H * scale)
+  const g = canvas.getContext('2d')!
+  g.scale(scale, scale)
+
+  const filter = o.filter
+  const grain = o.showGrain && GRAIN_FILTERS.has(filter)
+
+  // Background: editorial cream or velvet, matching the theme.
+  const velvet = o.theme === 'velvet'
+  if (velvet) {
+    const bg = g.createLinearGradient(0, 0, W, H)
+    bg.addColorStop(0, '#5a0a14')
+    bg.addColorStop(0.5, '#6b0f1a')
+    bg.addColorStop(1, '#3d060e')
+    g.fillStyle = bg
+    g.fillRect(0, 0, W, H)
+    // fine rib
+    g.strokeStyle = 'rgba(255,190,180,0.07)'
+    g.lineWidth = 2
+    for (let x = 0; x < W; x += 14) {
+      g.beginPath()
+      g.moveTo(x, 0)
+      g.lineTo(x, H)
+      g.stroke()
+    }
+  } else {
+    g.fillStyle = '#f6f4ef'
+    g.fillRect(0, 0, W, H)
+    g.fillStyle = 'rgba(214,205,188,0.3)'
+    g.beginPath()
+    g.arc(900, 120, 300, 0, Math.PI * 2)
+    g.fill()
+  }
+
+  // Hero photo, square, full-bleed with a slight letterbox margin.
+  const heroImg = await loadImage(hero)
+  if (heroImg) {
+    g.save()
+    g.beginPath()
+    g.rect(40, 40, W - 80, H - 80)
+    g.clip()
+    g.filter = CSS_FILTERS[filter] ?? 'none'
+    const scaleHero = Math.max(W / heroImg.width, H / heroImg.height)
+    const dw = heroImg.width * scaleHero
+    const dh = heroImg.height * scaleHero
+    g.drawImage(heroImg, (W - dw) / 2, (H - dh) / 2, dw, dh)
+    g.filter = 'none'
+    g.restore()
+  } else {
+    g.fillStyle = '#1d1d1d'
+    g.fillRect(40, 40, W - 80, H - 80)
+  }
+
+  // Vignette to seat the photo.
+  const vig = g.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.75)
+  vig.addColorStop(0, 'rgba(0,0,0,0)')
+  vig.addColorStop(1, 'rgba(0,0,0,0.45)')
+  g.fillStyle = vig
+  g.fillRect(0, 0, W, H)
+
+  // Official album thumbnail, top-left over the photo.
+  const art = o.track?.artworkUrl ? await loadImage(o.track.artworkUrl, true) : null
+  const size = 190
+  const ax = 80
+  const ay = 80
+  if (art) {
+    g.save()
+    g.beginPath()
+    g.roundRect(ax, ay, size, size, 14)
+    g.clip()
+    drawCover(g, art, ax, ay, size, size)
+    g.restore()
+    g.strokeStyle = 'rgba(255,255,255,0.85)'
+    g.lineWidth = 2
+    g.strokeRect(ax + 1, ay + 1, size - 2, size - 2)
+  }
+
+  // Track title + artist, lower-left of the photo area.
+  g.textAlign = 'left'
+  g.fillStyle = '#ffffff'
+  g.font = "500 44px 'Instrument Serif', Georgia, serif"
+  g.shadowColor = 'rgba(0,0,0,0.55)'
+  g.shadowBlur = 12
+  const tw = W - 180
+  g.fillText(fitText(g, o.track?.title ?? 'SideB', tw), ax, ay + size + 70)
+  g.shadowBlur = 0
+  g.fillStyle = 'rgba(255,255,255,0.85)'
+  g.font = "500 20px 'DM Mono', monospace"
+  g.fillText(fitText(g, (o.track?.artist ?? 'SIDEB').toUpperCase(), tw), ax, ay + size + 104)
+
+  // Favorite lyric, stamped at the bottom on a band.
+  const bandTop = H - 250
+  const band = g.createLinearGradient(0, bandTop - 40, 0, H)
+  band.addColorStop(0, 'rgba(0,0,0,0)')
+  band.addColorStop(1, velvet ? 'rgba(20,4,8,0.82)' : 'rgba(20,16,10,0.78)')
+  g.fillStyle = band
+  g.fillRect(0, bandTop - 40, W, H - bandTop + 40)
+
+  g.textAlign = 'left'
+  g.fillStyle = velvet ? 'rgba(255,225,215,0.9)' : '#2a241d'
+  g.font = "italic 400 36px 'Instrument Serif', Georgia, serif"
+  const lyric = o.lyric || '“No lyric for this one.”'
+  const maxW = W - 170
+  const wrapped = wrapText(g, lyric, maxW, 3)
+  let ly = bandTop + 40
+  for (const l of wrapped) {
+    g.fillText(l, ax, ly)
+    ly += 44
+  }
+
+  // SIDEB mark.
+  g.fillStyle = velvet ? 'rgba(255,225,215,0.75)' : '#3a352e'
+  g.font = "500 14px 'DM Mono', monospace"
+  g.fillText('S I D E B  ·  THE PRIMA TAPES', ax, H - 60)
+
+  if (grain) {
+    for (let i = 0; i < 9000; i++) {
+      const dark = (Math.random() * 2 | 0) === 0
+      g.fillStyle = dark ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.10)'
+      g.fillRect(Math.random() * W, Math.random() * H, 1.2, 1.2)
+    }
+  }
+
+  return canvas
+}
+
+function wrapText(
+  g: CanvasRenderingContext2D,
+  text: string,
+  max: number,
+  maxLines: number,
+): string[] {
+  const words = text.split(' ')
+  const lines: string[] = []
+  let cur = ''
+  for (const w of words) {
+    const test = cur ? `${cur} ${w}` : w
+    if (g.measureText(test).width > max && cur) {
+      lines.push(cur)
+      cur = w
+    } else {
+      cur = test
+    }
+    if (lines.length === maxLines - 1 && g.measureText(`${cur} ${words.slice(words.indexOf(w) + 1).join(' ')}`).width > max) {
+      break
+    }
+  }
+  if (cur) lines.push(cur)
+  return lines.slice(0, maxLines)
 }
 
 export async function createWallpaperCanvas(

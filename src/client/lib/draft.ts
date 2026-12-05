@@ -23,6 +23,7 @@ export type Draft = {
   nameB: string
   showDate: boolean
   showCities: boolean
+  showGrain: boolean
   countdown: 3 | 5
 }
 
@@ -39,6 +40,7 @@ export const DEFAULT_DRAFT: Draft = {
   nameB: '',
   showDate: true,
   showCities: true,
+  showGrain: true,
   countdown: 5,
 }
 
@@ -64,6 +66,7 @@ export const LAYOUT_OPTIONS: { id: Layout; label: string; note: string }[] = [
   { id: 'strip', label: 'Vertical 1×4', note: 'The classic strip' },
   { id: 'grid', label: 'Grid 2×2', note: 'Fridge magnet' },
   { id: 'album', label: 'Music album', note: 'Cover art in the footer' },
+  { id: 'cdcase', label: 'CD Album Case', note: 'Solo · square case + spinning disc' },
 ]
 
 export const THEME_OPTIONS: {
@@ -97,6 +100,8 @@ export function draftFromBooth(booth: Booth): Draft {
     nameB: booth.nameB,
     showDate: booth.showDate,
     showCities: booth.showCities,
+    showGrain:
+      booth.showGrain === undefined ? true : booth.showGrain,
     countdown: 5,
   }
 }
@@ -108,7 +113,12 @@ export function stripInput(
 ): StripInput {
   return {
     mode: draft.mode,
-    layout: draft.mode === 'coop' ? 'strip' : draft.layout,
+    layout:
+      draft.mode === 'coop'
+        ? 'strip'
+        : draft.layout === 'cdcase'
+          ? 'cdcase'
+          : draft.layout,
     theme: draft.theme,
     filter: draft.filter,
     frame: draft.frame,
@@ -118,6 +128,7 @@ export function stripInput(
     nameB: draft.nameB,
     showDate: draft.showDate,
     showCities: draft.showCities,
+    showGrain: draft.showGrain,
     track: draft.track,
     lyric: stripLyric(parseLrc(draft.track?.syncedLyrics)),
     poses,

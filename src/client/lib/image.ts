@@ -37,3 +37,51 @@ export async function compressFrame(
     encoded = canvas.toDataURL('image/jpeg', 0.8)
   return encoded
 }
+
+/**
+ * Bake a filter straight into the canvas pixel data so a captured frame keeps
+ * the exact look the camera preview showed. `ctx.filter` is set before drawing
+ * the frame; when `grain` is on a subtle procedural grain is mixed in so the
+ * two filmy looks (90s Warm Film, Seoul B&W) read as printed film, not a
+ * digital post-process.
+ */
+export function bakeFrame(
+  video: HTMLVideoElement,
+  filter: string,
+  grain: boolean,
+  width = 600,
+  height = 800,
+): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const g = canvas.getContext('2d')!
+  g.save()
+  g.translate(width, 0)
+  g.scale(-1, 1)
+  const scale = Math.max(width / video.videoWidth, height / video.videoHeight)
+  const w = video.videoWidth * scale
+  const h = video.videoHeight * scale
+  g.filter = filter
+  g.drawImage(video, (width - w) / 2, (height - h) / 2, w, h)
+  g.restore()
+  if (grain) applyGrain(g, width, height)
+  return canvas.toDataURL('image/jpeg', 0.76)
+}
+
+/**
+ * Subtle procedural film grain. Drawn as a sparse 1px noise pass on top of the
+ * baked frame; it varies per shot, like film.
+ */
+function applyGrain(
+  g: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): void {
+  const count = Math.min(6000, Math.round((width * height) / 900))
+  for (let i = 0; i < count; i++) {
+    const dark = (Math.random() * 2 | 0) === 0
+    g.fillStyle = dark ? 'rgba(0,0,0,0.13)' : 'rgba(255,255,255,0.12)'
+    g.fillRect(Math.random() * width, Math.random() * height, 1.1, 1.1)
+  }
+}

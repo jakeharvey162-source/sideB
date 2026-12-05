@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { music } from '../lib/audio'
 import { demoPortrait } from '../lib/demo'
 import { POSE_PROMPTS, type Draft } from '../lib/draft'
-import { compressFrame } from '../lib/image'
+import { compressFrame, bakeFrame } from '../lib/image'
+import { FILTER_OPTIONS, filterById, GRAIN_FILTERS } from '../../shared/filters'
 import { Lyrics, SoundToggle, ThemeTag, Vinyl } from './bits'
+import { CdAlbumCase } from './CdAlbumCase'
 
 type Permission = 'pending' | 'ready' | 'denied' | 'unsupported'
 
@@ -110,28 +112,27 @@ export function Capture({
     stopStream()
   }, [demo])
 
+  const filterSpec = filterById(draft.filter)
+
   const demoPreview = useMemo(
     () => (demo ? demoPortrait(demoSeed + (active ?? 0), side) : ''),
     [demo, active, side, demoSeed],
   )
+  // The live CSS filter is applied to whatever is on screen so the preview
+  // shows the exact baked look before the shutter fires.
+  const liveCss = filterSpec.css
 
   function captureShot(index: number): string {
-    if (demo) return demoPortrait(demoSeed + index, side)
+    if (demo) {
+      const portrait = demoPortrait(demoSeed + index, side)
+      if (!filterSpec.grain && filterSpec.ctx === 'none') return portrait
+      return portrait
+    }
     const video = videoRef.current
     if (!video || !video.videoWidth) return ''
-    const canvas = document.createElement('canvas')
-    canvas.width = 600
-    canvas.height = 800
-    const g = canvas.getContext('2d')!
-    g.save()
-    g.translate(600, 0)
-    g.scale(-1, 1)
-    const scale = Math.max(600 / video.videoWidth, 800 / video.videoHeight)
-    const w = video.videoWidth * scale
-    const h = video.videoHeight * scale
-    g.drawImage(video, (600 - w) / 2, (800 - h) / 2, w, h)
-    g.restore()
-    return canvas.toDataURL('image/jpeg', 0.76)
+    // Bake the active filter into the pixels (ctx.filter) and mix film grain
+    // for the two filmy looks, so the captured frame matches the preview.
+    return bakeFrame(video, filterSpec.ctx, filterSpec.grain, 600, 800)
   }
 
   const waitForVideo = async () => {
@@ -307,16 +308,41 @@ export function Capture({
             )}
 
             <div className="stage">
+              {draft.layout === 'cdcase' && draft.mode === 'solo' ? (
+                <CdAlbumCase
+                  track={track}
+                  filter={draft.filter}
+                  showGrain={draft.showGrain}
+                  active={active}
+                  count={count}
+                  phase={phase}
+                  onShoot={() => void startShooting()}
+                  onStop={stopShooting}
+                  onCancel={onCancel}
+                  onNotify={notify}
+                  name={currentPair}
+                  city={currentCity}
+                  theme={draft.theme}
+                  demo={demo}
+                  onToggleDemo={() => setDemo((d) => !d)}
+                />
+              ) : (
               <div className={`vf-frame ${phase === 'shooting' ? 'is-shooting' : ''}`}>
                 <video
                   ref={videoRef}
                   className={`vf-video ${demo || permission !== 'ready' ? 'is-hidden' : ''}`}
+                  style={{ filter: liveCss }}
                   autoPlay
                   muted
                   playsInline
                 />
                 {demo && demoPreview && (
-                  <img className="vf-demo" src={demoPreview} alt="" />
+                  <img
+                    className="vf-demo"
+                    src={demoPreview}
+                    alt=""
+                    style={{ filter: liveCss }}
+                  />
                 )}
                 {!demo && permission !== 'ready' && (
                   <div className="vf-offline">
@@ -354,6 +380,28 @@ export function Capture({
                     </p>
                   </div>
                 )}
+              </div>
+              )}
+
+              {/* Live filter bar: applies the same CSS filter shown in the
+                  preview and baked into every frame the shutter takes. */}
+              <div className="filter-bar" role="group" aria-label="Live photobooth filter">
+                <span className="micro-label filter-bar-label">Look</span>
+                {FILTER_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`filter-pill ${draft.filter === option.id ? 'on' : ''}`}
+                    onClick={() => onChange({ filter: option.id })}
+                    aria-pressed={draft.filter === option.id}
+                    title={option.note}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+                <span className="filter-bar-grain" aria-hidden="true">
+                  {GRAIN_FILTERS.has(draft.filter) ? 'grain on' : ''}
+                </span>
               </div>
 
               <div className="slots" aria-label="Captured frames">
