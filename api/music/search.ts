@@ -15,7 +15,7 @@ export default async function handler(
     res.status(200).json({ tracks: [] })
     return
   }
-  const tracks = await searchTracksWithFallback(term, 12)
+  const tracks = await searchTracksWithFallback(term, 30)
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
   res.status(200).json({ tracks })
 }

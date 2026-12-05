@@ -127,7 +127,7 @@ export function createApp() {
   app.get('/api/music/search', async (c) => {
     const term = (c.req.query('q') || '').trim().slice(0, 80)
     if (term.length < 2) return c.json({ tracks: [] })
-    const tracks = await searchTracksWithFallback(term, 12)
+    const tracks = await searchTracksWithFallback(term, 30)
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({ tracks })
   })

@@ -7,7 +7,7 @@ import {
   THEME_OPTIONS,
   type Draft,
 } from '../lib/draft'
-import { DemoStrip, SoundToggle, Vinyl } from './bits'
+import { SoundToggle, Vinyl } from './bits'
 import { MusicPicker } from './MusicPicker'
 
 type Props = {
@@ -79,7 +79,22 @@ export function Landing({ draft, onChange, onStart }: Props) {
               <Vinyl track={draft.track} />
             </div>
             <div className="hero-strip-wrap">
-              <DemoStrip />
+              <div className="demo-strip black">
+                <div className="demo-strip-head">
+                  <span>SIDEB</span>
+                  <span>4 POSES · 1 SONG</span>
+                </div>
+                <div className="demo-strip-photos">
+                  <img src="/celeb-lisa.jpg" alt="" />
+                  <img src="/celeb-1.jpg" alt="" />
+                  <img src="/celeb-2.jpg" alt="" />
+                  <img src="/celeb-3.jpg" alt="" />
+                </div>
+                <div className="demo-strip-foot">
+                  <span>Johannesburg — Seoul</span>
+                  <span>26 12 05</span>
+                </div>
+              </div>
             </div>
             <p className="hero-strip-caption">
               No. 001 — the distance issue

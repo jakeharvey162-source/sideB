@@ -43,6 +43,7 @@ export function MusicPicker({ track, onSelect }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [previewing, setPreviewing] = useState<string | null>(null)
+  const [visibleCount, setVisibleCount] = useState(6)
   const previewTimer = useRef<number | null>(null)
 
   useEffect(() => {
@@ -82,6 +83,17 @@ export function MusicPicker({ track, onSelect }: Props) {
     }
   }, [])
 
+  useEffect(() => {
+    // Reset visibleCount to 6 whenever search query changes
+    if (query.trim().length >= 2 && results) {
+      // Keep current visibleCount, just ensure it doesn't exceed results length
+      setVisibleCount((prev) => Math.min(prev, results.length))
+    } else if (query.trim().length < 2) {
+      // Reset when search is cleared
+      setVisibleCount(6)
+    }
+  }, [query, results])
+
   const playPreview = (item: Track) => {
     if (previewTimer.current) window.clearTimeout(previewTimer.current)
     setPreviewing(item.id)
@@ -97,6 +109,7 @@ export function MusicPicker({ track, onSelect }: Props) {
     setShelf([])
     setQuery('')
     setError('')
+    setVisibleCount(6)
   }
 
   const runSearch = async (event: FormEvent) => {
@@ -112,6 +125,7 @@ export function MusicPicker({ track, onSelect }: Props) {
     try {
       const tracks = await searchTracks(term)
       setResults(tracks)
+      setVisibleCount(6) // Reset to first 6 on new search
       if (!tracks.length)
         setError(`Nothing on the shelf for “${term}”. Try another spelling.`)
     } catch {
@@ -127,6 +141,7 @@ export function MusicPicker({ track, onSelect }: Props) {
     setArtist(name)
     setQuery(name)
     setResults(null)
+    setVisibleCount(6) // Reset to first 6 when opening artist
     try {
       setShelf(await artistLaneTracks(name))
     } catch {
@@ -140,7 +155,7 @@ export function MusicPicker({ track, onSelect }: Props) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    const title = file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Local file'
+    const title = file.name.replace(/\\.[^.]+$/, '').slice(0, 120) || 'Local file'
     onSelect({
       id: `local-${Date.now()}`,
       title,
@@ -160,6 +175,9 @@ export function MusicPicker({ track, onSelect }: Props) {
   const laneList = (id: Lane) => (id === 'all' ? handpicked : laneTracksMap[id] ?? [])
   const list = results ?? shelf
   const visibleList = isSearching ? list : laneList(tab)
+
+  // Slice the visible list to the current visible count
+  const displayedList = visibleList.slice(0, visibleCount)
 
   const label = results
     ? `${results.length} result${results.length === 1 ? '' : 's'} for “${query.trim()}”`
@@ -184,9 +202,7 @@ export function MusicPicker({ track, onSelect }: Props) {
   return (
     <div className="music-picker">
       <form className="music-search" onSubmit={(event) => void runSearch(event)}>
-        <span className="music-search-icon" aria-hidden="true">
-          ⌕
-        </span>
+        <span className="music-search-icon" aria-hidden="true">⌕</span>
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -218,6 +234,7 @@ export function MusicPicker({ track, onSelect }: Props) {
             setShelf([])
             setQuery('')
             setTab('all')
+            setVisibleCount(6)
             setError('')
           }}
         >
@@ -237,6 +254,7 @@ export function MusicPicker({ track, onSelect }: Props) {
             setShelf([])
             setQuery('')
             setTab('all')
+            setVisibleCount(6)
             setError('')
           }}
         >
@@ -252,12 +270,10 @@ export function MusicPicker({ track, onSelect }: Props) {
         <span className="shelf-actions">
           {!isSearching && (
             <>
-              <span className="shelf-hint">Tap a track to put it on the disc</span>
-              <span className="shelf-count" aria-live="polite">
-                {visibleList.length}
-              </span>
+            <span className="shelf-hint">Tap a track to put it on the disc</span>
+            <span className="shelf-count" aria-live="polite">{visibleList.length}</span>
             </>
-          )}
+          )}{' '}
           {isSearching && (
             <button type="button" className="quiet small" onClick={clearSearch}>
               Back to the shelf
@@ -268,9 +284,7 @@ export function MusicPicker({ track, onSelect }: Props) {
       </div>
 
       {error && (
-        <p className="music-note" role="status">
-          {error}
-        </p>
+        <p className="music-note" role="status">{error}</p>
       )}
 
       {!isSearching && tab !== 'all' && (
@@ -357,8 +371,12 @@ export function MusicPicker({ track, onSelect }: Props) {
       {!isSearching && tab !== 'all' && (
         <section className="shelf-group-row" aria-label="Artists in this lane">
           <div className="shelf-group-head">
-            <span className="micro-label">Artists in the {LANE_LABEL[tab]} lane</span>
-            <span className="shelf-group-copy">Pick a name to see their line-up.</span>
+            <span className="micro-label">
+              Artists in the {LANE_LABEL[tab]} lane
+            </span>
+            <span className="shelf-group-copy">
+              Pick a name to see their line-up.
+            </span>
           </div>
           <div className="shelf-groups-grid">
             {artistsFor(tab).map((name) => (
@@ -380,7 +398,7 @@ export function MusicPicker({ track, onSelect }: Props) {
 
       {visibleList.length ? (
         <ul className={`track-shelf ${mode === 'list' ? 'list' : 'grid'}`}>
-          {visibleList.map((item) => {
+          {displayedList.map((item) => {
             const selected = track?.id === item.id
             return (
               <li key={item.id}>
@@ -413,13 +431,9 @@ export function MusicPicker({ track, onSelect }: Props) {
                     >
                       {previewing === item.id ? (
                         <span className="eq" aria-hidden="true">
-                          <i />
-                          <i />
-                          <i />
+                          <i /> <i /> <i />
                         </span>
-                      ) : (
-                        'Preview 5s'
-                      )}
+                      ) : ('Preview 5s')}
                     </button>
                     <button
                       type="button"
@@ -434,6 +448,28 @@ export function MusicPicker({ track, onSelect }: Props) {
               </li>
             )
           })}
+          {/* "More" button section */}
+          {visibleList.length > 6 && (
+            <li className="track-shelf-more" style={{ textAlign: 'center', marginTop: '8px' }}>
+              <button
+                type="button"
+                className="cta small"
+                onClick={() => {
+                  if (visibleCount >= visibleList.length) {
+                    setVisibleCount(6)
+                  } else {
+                    setVisibleCount((prev) => Math.min(prev + 6, visibleList.length))
+                  }
+                }}
+                style={{
+                  transition: 'opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+                  opacity: 1,
+                }}
+              >
+                {visibleCount >= visibleList.length ? 'Show Less' : 'More +'}
+              </button>
+            </li>
+          )}
         </ul>
       ) : (
         <p className="music-note">
