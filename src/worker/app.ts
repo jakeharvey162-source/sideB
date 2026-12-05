@@ -22,7 +22,7 @@ export type Env = {
   APP_ORIGIN?: string
 }
 
-const MUSIC_CACHE = 'public, max-age=300, s-maxage=1800'
+const MUSIC_CACHE = 'no-store'
 const NO_STORE = 'private, no-store'
 const BACK_ROOM =
   'The booth back room is still being set up. Try again soon.'

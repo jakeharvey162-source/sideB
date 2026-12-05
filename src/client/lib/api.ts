@@ -12,10 +12,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Cache-buster for the music shelf. The responses are small JSON from our
+ * own Worker and are intentionally not cached (no-store); a unique query
+ * still guarantees a stale edge entry for the bare path can never be
+ * served to the app, even if an older one exists.
+ */
+const MUSIC_BUST = new URLSearchParams({ v: '3' })
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(url, init)
+    response = await fetch(url, { cache: 'no-store', ...init })
   } catch {
     throw new ApiError('The booth is not answering. Try again in a moment.', 0)
   }
@@ -85,21 +93,17 @@ export function saveRightHalf(id: string, right: RightHalf) {
 }
 
 export async function trendingTracks(): Promise<Track[]> {
-  try {
-    const { tracks } = await request<{ tracks: Track[] }>('/api/music/trending')
-    return tracks ?? []
-  } catch {
-    return []
-  }
+  const { tracks } = await request<{ tracks: Track[] }>(
+    `/api/music/trending?${MUSIC_BUST}`,
+  )
+  return tracks ?? []
 }
 
 export async function curatedTracks(): Promise<Track[]> {
-  try {
-    const { tracks } = await request<{ tracks: Track[] }>('/api/music/playlist')
-    return tracks ?? []
-  } catch {
-    return []
-  }
+  const { tracks } = await request<{ tracks: Track[] }>(
+    `/api/music/playlist?${MUSIC_BUST}`,
+  )
+  return tracks ?? []
 }
 
 export async function searchTracks(term: string): Promise<Track[]> {
@@ -136,9 +140,19 @@ export async function copyText(value: string) {
     area.value = value
     area.style.position = 'fixed'
     area.style.opacity = '0'
+    area.style.top = '0'
+    area.style.left = '0'
+    area.style.width = '1px'
+    area.style.height = '1px'
+    area.style.pointerEvents = 'none'
     document.body.appendChild(area)
     area.select()
-    const ok = document.execCommand('copy')
+    let ok = false
+    try {
+      ok = document.execCommand('copy')
+    } catch {
+      ok = false
+    }
     document.body.removeChild(area)
     return ok
   }

@@ -26,14 +26,24 @@ export function MusicPicker({ track, onSelect }: Props) {
 
   useEffect(() => {
     let live = true
-    trendingTracks().then((tracks) => {
-      if (!live) return
-      setShelf(tracks)
-    })
-    curatedTracks().then((tracks) => {
-      if (!live) return
-      setHandpicked(tracks)
-    })
+    trendingTracks()
+      .then((tracks) => {
+        if (!live) return
+        setShelf(tracks)
+      })
+      .catch(() => {
+        if (!live) return
+        setError('The trending shelf is not answering. Check back in a moment.')
+      })
+    curatedTracks()
+      .then((tracks) => {
+        if (!live) return
+        setHandpicked(tracks)
+      })
+      .catch(() => {
+        if (!live) return
+        setError('The handpicked shelf is not answering. Check back in a moment.')
+      })
     setLoading(false)
     return () => {
       live = false
@@ -140,7 +150,7 @@ export function MusicPicker({ track, onSelect }: Props) {
         </button>
       </div>
 
-            <div className="shelf-head">
+      <div className="shelf-head">
         <span className="micro-label">{label}</span>
         <span className="shelf-actions">
           {!results && (
