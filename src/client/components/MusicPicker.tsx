@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import type { Track } from '../../shared/types'
 import {
+  artistLaneTracks,
   curatedTracks,
+  lanes,
   searchTracks,
   trendingTracks,
 } from '../lib/api'
@@ -13,12 +15,31 @@ type Props = {
   onSelect: (track: Track) => void
 }
 
+type Lane = 'all' | 'pop' | 'afrobeats' | 'hip-hop' | 'indie' | 'vintage'
+type ShelfMode = 'grid' | 'list'
+
+const LANE_LABEL: Record<string, string> = {
+  pop: 'Pop',
+  afrobeats: 'Afrobeats',
+  'hip-hop': 'Hip-hop',
+  indie: 'Indie',
+  vintage: 'Vintage',
+}
+
+const LANES: Lane[] = ['all', 'pop', 'afrobeats', 'hip-hop', 'indie', 'vintage']
+
 export function MusicPicker({ track, onSelect }: Props) {
   const [handpicked, setHandpicked] = useState<Track[]>([])
-  const [shelf, setShelf] = useState<Track[]>([])
-  const [tab, setTab] = useState<'handpicked' | 'trending'>('handpicked')
+  const [trending, setTrending] = useState<Track[]>([])
+  const [laneTracksMap, setLaneTracksMap] = useState<Record<string, Track[]>>({})
+  const [laneArtistsMap, setLaneArtistsMap] = useState<Record<string, string[]>>({})
+  const [tab, setTab] = useState<Lane>('all')
+  const [source, setSource] = useState<'handpicked' | 'trending'>('handpicked')
   const [results, setResults] = useState<Track[] | null>(null)
   const [query, setQuery] = useState('')
+  const [artist, setArtist] = useState<string | null>(null)
+  const [shelf, setShelf] = useState<Track[]>([])
+  const [mode, setMode] = useState<ShelfMode>('grid')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [previewing, setPreviewing] = useState<string | null>(null)
@@ -26,25 +47,27 @@ export function MusicPicker({ track, onSelect }: Props) {
 
   useEffect(() => {
     let live = true
-    trendingTracks()
-      .then((tracks) => {
-        if (!live) return
-        setShelf(tracks)
-      })
-      .catch(() => {
-        if (!live) return
-        setError('The trending shelf is not answering. Check back in a moment.')
-      })
+    const fail = (message: string) => {
+      if (live) setError(message)
+    }
+    setLoading(true)
     curatedTracks()
-      .then((tracks) => {
+      .then((tracks) => live && setHandpicked(tracks))
+      .catch(() => live && fail('The handpicked shelf is not answering.'))
+    trendingTracks()
+      .then((tracks) => live && setTrending(tracks))
+      .catch(() => live && fail('The trending shelf is not answering.'))
+    lanes()
+      .then((data) => {
         if (!live) return
-        setHandpicked(tracks)
+        setLaneArtistsMap(
+          Object.fromEntries(Object.entries(data.lanes).map(([id, info]) => [id, info.artists])),
+        )
+        setLaneTracksMap(
+          Object.fromEntries(Object.entries(data.tracks).map(([id, tracks]) => [id, tracks])),
+        )
       })
-      .catch(() => {
-        if (!live) return
-        setError('The handpicked shelf is not answering. Check back in a moment.')
-      })
-    setLoading(false)
+      .catch(() => live && fail('The artist lanes are not loading.'))
     return () => {
       live = false
       if (previewTimer.current) window.clearTimeout(previewTimer.current)
@@ -60,6 +83,14 @@ export function MusicPicker({ track, onSelect }: Props) {
     }, 5200)
   }
 
+  const clearSearch = () => {
+    setResults(null)
+    setArtist(null)
+    setShelf([])
+    setQuery('')
+    setError('')
+  }
+
   const runSearch = async (event: FormEvent) => {
     event.preventDefault()
     const term = query.trim()
@@ -69,11 +100,27 @@ export function MusicPicker({ track, onSelect }: Props) {
     }
     setLoading(true)
     setError('')
+    setArtist(null)
     try {
       const tracks = await searchTracks(term)
       setResults(tracks)
       if (!tracks.length)
         setError(`Nothing on the shelf for “${term}”. Try another spelling.`)
+    } catch {
+      setError('The music shelf is not answering. Try again in a moment.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const openArtist = async (name: string) => {
+    setLoading(true)
+    setError('')
+    setArtist(name)
+    setQuery(name)
+    setResults(null)
+    try {
+      setShelf(await artistLaneTracks(name))
     } catch {
       setError('The music shelf is not answering. Try again in a moment.')
     } finally {
@@ -97,15 +144,31 @@ export function MusicPicker({ track, onSelect }: Props) {
       syncedLyrics: '',
     })
     setResults(null)
+    setArtist(null)
     setError('')
   }
 
-  const list = results ?? (tab === 'handpicked' ? handpicked : shelf)
+  const isSearching = Boolean(results) || Boolean(artist)
+  const list = results ?? shelf
   const label = results
     ? `${results.length} result${results.length === 1 ? '' : 's'} for “${query.trim()}”`
-    : tab === 'handpicked'
-      ? 'Handpicked for the booth'
-      : 'Trending now'
+    : artist
+      ? `${artist} · ${shelf.length} on the side B`
+      : tab === 'all'
+        ? 'Handpicked for the booth'
+        : `${LANE_LABEL[tab] ?? tab} lane`
+  const sourceLabel = results
+    ? 'iTunes search'
+    : artist
+      ? `Line-up: ${artist}`
+      : tab === 'all'
+        ? source === 'trending'
+          ? 'Trending now'
+          : '101 handpicked'
+        : 'Your most-used in this lane'
+
+  const lanesFor = (id: Lane) => (id === 'all' ? handpicked : laneTracksMap[id] ?? [])
+  const artistsFor = (id: Lane) => (id === 'all' ? [] : laneArtistsMap[id] ?? [])
 
   return (
     <div className="music-picker">
@@ -116,7 +179,7 @@ export function MusicPicker({ track, onSelect }: Props) {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search a song or artist — Fujii Kaze, SZA, The Weeknd…"
+          placeholder="Search a song or artist — Asake, Davido, Drake, Fat Papi…"
           maxLength={80}
           aria-label="Search for a song"
         />
@@ -129,46 +192,67 @@ export function MusicPicker({ track, onSelect }: Props) {
         </label>
       </form>
 
-      <div className="music-tabs" role="tablist">
+      <div className="music-tabs" role="tablist" aria-label="Music shelf">
         <button
           type="button"
           role="tab"
-          aria-selected={tab === 'handpicked'}
-          className={tab === 'handpicked' ? 'on' : ''}
-          onClick={() => setTab('handpicked')}
+          aria-selected={!isSearching && source === 'handpicked' && tab === 'all'}
+          className={
+            !isSearching && source === 'handpicked' && tab === 'all' ? 'on' : ''
+          }
+          onClick={() => {
+            setSource('handpicked')
+            setArtist(null)
+            setResults(null)
+            setShelf([])
+            setQuery('')
+            setTab('all')
+            setError('')
+          }}
         >
           Handpicked
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={tab === 'trending'}
-          className={tab === 'trending' ? 'on' : ''}
-          onClick={() => setTab('trending')}
+          aria-selected={!isSearching && source === 'trending' && tab === 'all'}
+          className={
+            !isSearching && source === 'trending' && tab === 'all' ? 'on' : ''
+          }
+          onClick={() => {
+            setSource('trending')
+            setArtist(null)
+            setResults(null)
+            setShelf([])
+            setQuery('')
+            setTab('all')
+            setError('')
+          }}
         >
           Trending now
         </button>
+        <span className="music-tab-note">
+          {artist ? 'artist line-up' : 'search, or pick a lane below'}
+        </span>
       </div>
 
       <div className="shelf-head">
         <span className="micro-label">{label}</span>
         <span className="shelf-actions">
-          {!results && (
-            <span className="shelf-hint">Tap a track to put it on the disc</span>
+          {!isSearching && (
+            <>
+              <span className="shelf-hint">Tap a track to put it on the disc</span>
+              <span className="shelf-count" aria-live="polite">
+                {list.length}
+              </span>
+            </>
           )}
-          {results && (
-            <button
-              type="button"
-              className="quiet small"
-              onClick={() => {
-                setResults(null)
-                setError('')
-              }}
-            >
+          {isSearching && (
+            <button type="button" className="quiet small" onClick={clearSearch}>
               Back to the shelf
             </button>
           )}
-          <span className="shelf-source">iTunes previews · 30s</span>
+          <span className="shelf-source">{sourceLabel}</span>
         </span>
       </div>
 
@@ -178,8 +262,95 @@ export function MusicPicker({ track, onSelect }: Props) {
         </p>
       )}
 
+      {!isSearching && tab !== 'all' && (
+        <div className="shelf-filter-row">
+          <div className="shelf-tabs" role="tablist" aria-label="Browse by lane">
+            {LANES.filter((id) => id !== 'all').map((id) => (
+              <button
+                type="button"
+                key={id}
+                role="tab"
+                aria-selected={tab === id}
+                className={tab === id ? 'on' : ''}
+                onClick={() => setTab(id)}
+              >
+                {LANE_LABEL[id]}
+              </button>
+            ))}
+          </div>
+          <div className="shelf-list-toggle" role="group" aria-label="List or grid">
+            <button
+              type="button"
+              className={mode === 'grid' ? 'on' : ''}
+              aria-pressed={mode === 'grid'}
+              onClick={() => setMode('grid')}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              className={mode === 'list' ? 'on' : ''}
+              aria-pressed={mode === 'list'}
+              onClick={() => setMode('list')}
+            >
+              List
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isSearching && tab === 'all' && (
+        <div className="shelf-filter-row">
+          <div className="shelf-list-toggle" role="group" aria-label="List or grid">
+            <button
+              type="button"
+              className={mode === 'grid' ? 'on' : ''}
+              aria-pressed={mode === 'grid'}
+              onClick={() => setMode('grid')}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              className={mode === 'list' ? 'on' : ''}
+              aria-pressed={mode === 'list'}
+              onClick={() => setMode('list')}
+            >
+              List
+            </button>
+          </div>
+          <span className="shelf-lane-hint">
+            Lanes below group the same songs by how they are used.
+          </span>
+        </div>
+      )}
+
+      {!isSearching && tab !== 'all' && (
+        <section className="shelf-group-row" aria-label="Artists in this lane">
+          <div className="shelf-group-head">
+            <span className="micro-label">Artists in the {LANE_LABEL[tab]} lane</span>
+            <span className="shelf-group-copy">Pick a name to see their line-up.</span>
+          </div>
+          <div className="shelf-groups-grid">
+            {artistsFor(tab).map((name) => (
+              <button
+                type="button"
+                className="shelf-group"
+                key={name}
+                onClick={() => void openArtist(name)}
+              >
+                <span className="shelf-group-name">{name}</span>
+                <span className="shelf-group-count">
+                  {lanesFor(tab).filter((item) => item.artist === name).length} on the shelf
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {list.length ? (
-        <ul className={`track-shelf ${results ? 'grid' : 'rail'}`}>
+        <ul className={`track-shelf ${mode === 'list' ? 'list' : 'grid'}`}>
           {list.map((item) => {
             const selected = track?.id === item.id
             return (
@@ -237,7 +408,15 @@ export function MusicPicker({ track, onSelect }: Props) {
         </ul>
       ) : (
         <p className="music-note">
-          {loading ? 'Loading the shelf…' : 'No tracks here yet.'}
+          {loading ? 'Loading the shelf…' : 'No tracks here yet. Try another search.'}
+        </p>
+      )}
+
+      {!isSearching && !loading && tab === 'all' && (
+        <p className="shelf-footnote">
+          {source === 'trending'
+            ? 'Trending now: what your booth has used most.'
+            : '101 handpicked songs, every one a real track with a 30-second preview.'}
         </p>
       )}
     </div>

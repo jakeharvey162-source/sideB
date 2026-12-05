@@ -114,6 +114,26 @@ export async function searchTracks(term: string): Promise<Track[]> {
   return tracks ?? []
 }
 
+export type LaneInfo = { artists: string[] }
+
+export async function lanes(): Promise<{
+  lanes: Record<string, LaneInfo>
+  tracks: Record<string, Track[]>
+}> {
+  const body = await request<{
+    lanes: Record<string, LaneInfo>
+    tracks: Record<string, Track[]>
+  }>(`/api/music/lanes?${MUSIC_BUST}`)
+  return { lanes: body.lanes ?? {}, tracks: body.tracks ?? {} }
+}
+
+export async function artistLaneTracks(artist: string): Promise<Track[]> {
+  const { tracks } = await request<{ tracks: Track[] }>(
+    `/api/music/artist/${encodeURIComponent(artist)}`,
+  )
+  return tracks ?? []
+}
+
 export async function loadLyrics(track: Track): Promise<string> {
   const query = new URLSearchParams({
     title: track.title,

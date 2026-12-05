@@ -8,6 +8,7 @@ import {
   searchTracksWithFallback,
   trendingTracksWithFallback,
 } from '../shared/itunes'
+import { laneArtistNames, laneTracks, artistPicks } from '../shared/lanes'
 import { toFallbackTracks } from '../shared/fallback-tracks'
 import {
   ID_SHAPE,
@@ -102,6 +103,25 @@ export function createApp() {
       if (!liveIds.has(track.id)) merged.set(track.id, track)
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({ tracks: Array.from(merged.values()) })
+  })
+
+  const LANE_IDS = ['pop', 'afrobeats', 'hip-hop', 'indie', 'vintage'] as const
+
+  app.get('/api/music/lanes', (c) => {
+    c.header('Cache-Control', MUSIC_CACHE)
+    return c.json({
+      lanes: Object.fromEntries(
+        LANE_IDS.map((lane) => [lane, { artists: laneArtistNames(lane) }]),
+      ),
+      tracks: Object.fromEntries(LANE_IDS.map((lane) => [lane, laneTracks(lane)])),
+    })
+  })
+
+  app.get('/api/music/artist/:name', async (c) => {
+    const name = c.req.param('name').replace(/\+/g, ' ')
+    const tracks = await artistPicks(name)
+    c.header('Cache-Control', MUSIC_CACHE)
+    return c.json({ tracks })
   })
 
   app.get('/api/music/search', async (c) => {
