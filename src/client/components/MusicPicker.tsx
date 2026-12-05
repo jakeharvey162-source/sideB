@@ -50,13 +50,20 @@ export function MusicPicker({ track, onSelect }: Props) {
     const fail = (message: string) => {
       if (live) setError(message)
     }
+    let pending = 3
+    const settle = () => {
+      pending -= 1
+      if (pending <= 0 && live) setLoading(false)
+    }
     setLoading(true)
     curatedTracks()
       .then((tracks) => live && setHandpicked(tracks))
       .catch(() => live && fail('The handpicked shelf is not answering.'))
+      .finally(() => live && settle())
     trendingTracks()
       .then((tracks) => live && setTrending(tracks))
       .catch(() => live && fail('The trending shelf is not answering.'))
+      .finally(() => live && settle())
     lanes()
       .then((data) => {
         if (!live) return
@@ -68,6 +75,7 @@ export function MusicPicker({ track, onSelect }: Props) {
         )
       })
       .catch(() => live && fail('The artist lanes are not loading.'))
+      .finally(() => live && settle())
     return () => {
       live = false
       if (previewTimer.current) window.clearTimeout(previewTimer.current)
@@ -164,7 +172,7 @@ export function MusicPicker({ track, onSelect }: Props) {
       : tab === 'all'
         ? source === 'trending'
           ? 'Trending now'
-          : '101 handpicked'
+          : `${list.length} handpicked`
         : 'Your most-used in this lane'
 
   const lanesFor = (id: Lane) => (id === 'all' ? handpicked : laneTracksMap[id] ?? [])
@@ -301,6 +309,24 @@ export function MusicPicker({ track, onSelect }: Props) {
 
       {!isSearching && tab === 'all' && (
         <div className="shelf-filter-row">
+          <div className="shelf-lane-row">
+            <span className="shelf-lane-label">Lanes</span>
+            {LANES.filter((laneId) => laneId !== 'all').map((laneId) => {
+              const isActive = Object.is(tab, laneId)
+              return (
+                <button
+                  type="button"
+                  key={laneId}
+                  role="tab"
+                  aria-selected={isActive}
+                  className={isActive ? 'on' : ''}
+                  onClick={() => setTab(laneId)}
+                >
+                  {LANE_LABEL[laneId]}
+                </button>
+              )
+            })}
+          </div>
           <div className="shelf-list-toggle" role="group" aria-label="List or grid">
             <button
               type="button"
@@ -320,7 +346,7 @@ export function MusicPicker({ track, onSelect }: Props) {
             </button>
           </div>
           <span className="shelf-lane-hint">
-            Lanes below group the same songs by how they are used.
+            Pick a lane to group the same songs by how they are used.
           </span>
         </div>
       )}
@@ -416,7 +442,7 @@ export function MusicPicker({ track, onSelect }: Props) {
         <p className="shelf-footnote">
           {source === 'trending'
             ? 'Trending now: what your booth has used most.'
-            : '101 handpicked songs, every one a real track with a 30-second preview.'}
+            : `${list.length} handpicked songs, every one a real track with a 30-second preview.`}
         </p>
       )}
     </div>
