@@ -5,9 +5,9 @@ import {
   artistLaneTracks,
   curatedTracks,
   lanes,
-  searchTracks,
   trendingTracks,
 } from '../lib/api'
+import { searchTracksWithFallback } from '../../shared/itunes'
 import { music } from '../lib/audio'
 
 type Props = {
@@ -123,7 +123,8 @@ export function MusicPicker({ track, onSelect }: Props) {
     setError('')
     setArtist(null)
     try {
-      const tracks = await searchTracks(term)
+      // Use searchTracksWithFallback so songs show on Vercel without any env vars
+      const tracks = await searchTracksWithFallback(term, 30)
       setResults(tracks)
       setVisibleCount(6) // Reset to first 6 on new search
       if (!tracks.length)
