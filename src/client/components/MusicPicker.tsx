@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import type { Track } from '../../shared/types'
-import { searchTracks, trendingTracks } from '../lib/api'
+import {
+  curatedTracks,
+  searchTracks,
+  trendingTracks,
+} from '../lib/api'
 import { music } from '../lib/audio'
 
 type Props = {
@@ -10,7 +14,9 @@ type Props = {
 }
 
 export function MusicPicker({ track, onSelect }: Props) {
+  const [handpicked, setHandpicked] = useState<Track[]>([])
   const [shelf, setShelf] = useState<Track[]>([])
+  const [tab, setTab] = useState<'handpicked' | 'trending'>('handpicked')
   const [results, setResults] = useState<Track[] | null>(null)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -23,8 +29,12 @@ export function MusicPicker({ track, onSelect }: Props) {
     trendingTracks().then((tracks) => {
       if (!live) return
       setShelf(tracks)
-      setLoading(false)
     })
+    curatedTracks().then((tracks) => {
+      if (!live) return
+      setHandpicked(tracks)
+    })
+    setLoading(false)
     return () => {
       live = false
       if (previewTimer.current) window.clearTimeout(previewTimer.current)
@@ -80,10 +90,12 @@ export function MusicPicker({ track, onSelect }: Props) {
     setError('')
   }
 
-  const list = results ?? shelf
+  const list = results ?? (tab === 'handpicked' ? handpicked : shelf)
   const label = results
     ? `${results.length} result${results.length === 1 ? '' : 's'} for “${query.trim()}”`
-    : 'Trending now'
+    : tab === 'handpicked'
+      ? 'Handpicked for the booth'
+      : 'Trending now'
 
   return (
     <div className="music-picker">
@@ -107,9 +119,33 @@ export function MusicPicker({ track, onSelect }: Props) {
         </label>
       </form>
 
-      <div className="shelf-head">
+      <div className="music-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'handpicked'}
+          className={tab === 'handpicked' ? 'on' : ''}
+          onClick={() => setTab('handpicked')}
+        >
+          Handpicked
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'trending'}
+          className={tab === 'trending' ? 'on' : ''}
+          onClick={() => setTab('trending')}
+        >
+          Trending now
+        </button>
+      </div>
+
+            <div className="shelf-head">
         <span className="micro-label">{label}</span>
         <span className="shelf-actions">
+          {!results && (
+            <span className="shelf-hint">Tap a track to put it on the disc</span>
+          )}
           {results && (
             <button
               type="button"
@@ -119,7 +155,7 @@ export function MusicPicker({ track, onSelect }: Props) {
                 setError('')
               }}
             >
-              Back to trending
+              Back to the shelf
             </button>
           )}
           <span className="shelf-source">iTunes previews · 30s</span>

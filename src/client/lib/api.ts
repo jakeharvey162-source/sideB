@@ -93,6 +93,15 @@ export async function trendingTracks(): Promise<Track[]> {
   }
 }
 
+export async function curatedTracks(): Promise<Track[]> {
+  try {
+    const { tracks } = await request<{ tracks: Track[] }>('/api/music/playlist')
+    return tracks ?? []
+  } catch {
+    return []
+  }
+}
+
 export async function searchTracks(term: string): Promise<Track[]> {
   const query = new URLSearchParams({ q: term })
   const { tracks } = await request<{ tracks: Track[] }>(

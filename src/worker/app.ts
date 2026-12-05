@@ -1,7 +1,13 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { ensureSchema, readBooth } from './db'
-import { fetchLyrics, searchTracks, trendingTracks } from '../shared/itunes'
+import {
+  CURATED_SONGS,
+  fetchLyrics,
+  lookupTracks,
+  searchTracks,
+  trendingTracks,
+} from '../shared/itunes'
 import {
   ID_SHAPE,
   newSessionId,
@@ -80,6 +86,12 @@ export function createApp() {
 
   app.get('/api/music/trending', async (c) => {
     const tracks = await trendingTracks(12)
+    c.header('Cache-Control', MUSIC_CACHE)
+    return c.json({ tracks })
+  })
+
+  app.get('/api/music/playlist', async (c) => {
+    const tracks = await lookupTracks(CURATED_SONGS.map((song) => song.trackId))
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({ tracks })
   })
