@@ -83,6 +83,13 @@ export function MusicPicker({ track, onSelect }: Props) {
     }
   }, [])
 
+  // After handpicked loads, use it as results so songs show on first render
+  useEffect(() => {
+    if (handpicked.length > 0 && results === null) {
+      setResults(handpicked)
+    }
+  }, [handpicked])
+
   useEffect(() => {
     // Reset visibleCount to 6 whenever search query changes
     if (query.trim().length >= 2 && results) {
