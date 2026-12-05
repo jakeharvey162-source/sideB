@@ -157,7 +157,10 @@ export function MusicPicker({ track, onSelect }: Props) {
   }
 
   const isSearching = Boolean(results) || Boolean(artist)
+  const laneList = (id: Lane) => (id === 'all' ? handpicked : laneTracksMap[id] ?? [])
   const list = results ?? shelf
+  const visibleList = isSearching ? list : laneList(tab)
+
   const label = results
     ? `${results.length} result${results.length === 1 ? '' : 's'} for “${query.trim()}”`
     : artist
@@ -172,7 +175,7 @@ export function MusicPicker({ track, onSelect }: Props) {
       : tab === 'all'
         ? source === 'trending'
           ? 'Trending now'
-          : `${list.length} handpicked`
+          : `${visibleList.length} handpicked`
         : 'Your most-used in this lane'
 
   const lanesFor = (id: Lane) => (id === 'all' ? handpicked : laneTracksMap[id] ?? [])
@@ -251,7 +254,7 @@ export function MusicPicker({ track, onSelect }: Props) {
             <>
               <span className="shelf-hint">Tap a track to put it on the disc</span>
               <span className="shelf-count" aria-live="polite">
-                {list.length}
+                {visibleList.length}
               </span>
             </>
           )}
@@ -375,9 +378,9 @@ export function MusicPicker({ track, onSelect }: Props) {
         </section>
       )}
 
-      {list.length ? (
+      {visibleList.length ? (
         <ul className={`track-shelf ${mode === 'list' ? 'list' : 'grid'}`}>
-          {list.map((item) => {
+          {visibleList.map((item) => {
             const selected = track?.id === item.id
             return (
               <li key={item.id}>
@@ -442,7 +445,7 @@ export function MusicPicker({ track, onSelect }: Props) {
         <p className="shelf-footnote">
           {source === 'trending'
             ? 'Trending now: what your booth has used most.'
-            : `${list.length} handpicked songs, every one a real track with a 30-second preview.`}
+            : `${visibleList.length} handpicked songs, every one a real track with a 30-second preview.`}
         </p>
       )}
     </div>
