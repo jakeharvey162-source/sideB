@@ -1,0 +1,9 @@
+/*
+   SideB — an editorial photobooth
+   ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
