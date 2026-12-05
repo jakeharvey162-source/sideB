@@ -8,6 +8,7 @@ import {
   searchTracks,
   trendingTracks,
 } from '../shared/itunes'
+import { toFallbackTracks } from '../shared/fallback-tracks'
 import {
   ID_SHAPE,
   newSessionId,
@@ -91,9 +92,16 @@ export function createApp() {
   })
 
   app.get('/api/music/playlist', async (c) => {
-    const tracks = await lookupTracks(CURATED_SONGS.map((song) => song.trackId))
+    // Prefer a live lookup so artwork/previews stay current, but never let a
+    // transient iTunes/colo failure blank the shelf: fall back to the verified
+    // bundle for any track the live lookup could not return.
+    const live = await lookupTracks(CURATED_SONGS.map((song) => song.trackId))
+    const liveIds = new Set(live.map((track) => track.id))
+    const merged = new Map(live.map((track) => [track.id, track]))
+    for (const track of toFallbackTracks(CURATED_SONGS.map((song) => song.trackId)))
+      if (!liveIds.has(track.id)) merged.set(track.id, track)
     c.header('Cache-Control', MUSIC_CACHE)
-    return c.json({ tracks })
+    return c.json({ tracks: Array.from(merged.values()) })
   })
 
   app.get('/api/music/search', async (c) => {
@@ -167,8 +175,7 @@ export function createApp() {
 
     const body = (await c.req.json().catch(() => null)) as unknown
     const right = readRightHalf(body, existing)
-    if (!right)
-      return c.json({ error: 'Those booth details are not valid.' }, 400)
+    if (!right) return c.json({ error: 'Those booth details are not valid.' }, 400)
     const booth: Booth = { ...existing, ...right, updatedAt: Date.now() }
     await db
       .prepare('UPDATE sessions SET data = ?, updated_at = ? WHERE id = ?')

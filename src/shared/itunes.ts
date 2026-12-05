@@ -3,7 +3,7 @@ import type { Track } from './types'
 
 const USER_AGENT = 'SideB/1.0 (photobooth for two cities)'
 
-async function getJson<T>(url: string, timeout = 8000): Promise<T | null> {
+async function getJsonOnce<T>(url: string, timeout = 8000): Promise<T | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
@@ -18,6 +18,20 @@ async function getJson<T>(url: string, timeout = 8000): Promise<T | null> {
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * One fetch with a couple of retries, so a transient outbound failure (a
+ * colo that can't reach iTunes on the first try) doesn't blank an entire
+ * response. The final attempt uses the same budget but is retried once more.
+ */
+async function getJson<T>(url: string, timeout = 8000): Promise<T | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const data = await getJsonOnce<T>(url, timeout)
+    if (data) return data
+    await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
+  }
+  return null
 }
 
 type ITunesSong = {
@@ -50,6 +64,15 @@ function toTrack(song: ITunesSong): Track | null {
     duration: Math.round((song.trackTimeMillis ?? 0) / 1000),
     syncedLyrics: '',
   }
+}
+
+const dedupe = (tracks: (Track | null)[]): Track[] => {
+  const seen = new Set<string>()
+  return tracks.filter((track): track is Track => {
+    if (!track || seen.has(track.id)) return false
+    seen.add(track.id)
+    return true
+  })
 }
 
 /**
@@ -214,30 +237,45 @@ export const CURATED_SONGS: { trackId: number; title: string; artist: string }[]
   { trackId: 1774799818, title: 'Hey Ya!', artist: 'Outkast' },
   { trackId: 1536682703, title: 'Rosa Parks', artist: 'Outkast' },
 ]
+
+export const LOOKUP_BATCH = 60
+
+/**
+ * Look up many IDs without ever putting them all in one request: a single
+ * large lookup can time out or be rate-limited, and one failure should not
+ * empty the whole shelf. Batches run concurrently and are merged, preserving
+ * the requested order.
+ */
 export async function lookupTracks(
   ids: number[],
   limit = 40,
 ): Promise<Track[]> {
   if (!ids.length) return []
-  const data = await getJson<LookupResponse>(
-    `https://itunes.apple.com/lookup?id=${ids.join(',')}&entity=song`,
-  )
-  const byId = new Map(
-    dedupe((data?.results ?? []).map(toTrack)).map((track) => [track.id, track]),
-  )
-  const ordered = ids
-    .map((id) => byId.get(`itunes-${id}`))
-    .filter((track): track is Track => Boolean(track))
-  return ordered.slice(0, Math.max(limit, ids.length))
-}
+  const unique = Array.from(new Set(ids))
+  const batches: number[][] = []
+  for (let i = 0; i < unique.length; i += LOOKUP_BATCH)
+    batches.push(unique.slice(i, i + LOOKUP_BATCH))
 
-const dedupe = (tracks: (Track | null)[]): Track[] => {
-  const seen = new Set<string>()
-  return tracks.filter((track): track is Track => {
-    if (!track || seen.has(track.id)) return false
-    seen.add(track.id)
-    return true
-  })
+  const position = new Map(unique.map((id, index) => [id, index]))
+
+  const resolved = await Promise.all(
+    batches.map(async (batch) => {
+      const data = await getJson<LookupResponse>(
+        `https://itunes.apple.com/lookup?id=${batch.join(',')}&entity=song`,
+      )
+      const byId = new Map(
+        dedupe((data?.results ?? []).map(toTrack)).map((track) => [track.id, track]),
+      )
+      return batch
+        .map((id) => byId.get(`itunes-${id}`))
+        .filter((track): track is Track => Boolean(track))
+    }),
+  )
+
+  const ordered = resolved
+    .flat()
+    .sort((a, b) => position.get(Number(a.id.replace('itunes-', ''))) ?? 0)
+  return ordered.slice(0, Math.max(limit, ids.length))
 }
 
 export async function searchTracks(term: string, limit = 12): Promise<Track[]> {
