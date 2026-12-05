@@ -5,8 +5,8 @@ import {
   CURATED_SONGS,
   fetchLyrics,
   lookupTracks,
-  searchTracks,
-  trendingTracks,
+  searchTracksWithFallback,
+  trendingTracksWithFallback,
 } from '../shared/itunes'
 import { toFallbackTracks } from '../shared/fallback-tracks'
 import {
@@ -86,7 +86,7 @@ export function createApp() {
     c.json({ error: BACK_ROOM }, 503)
 
   app.get('/api/music/trending', async (c) => {
-    const tracks = await trendingTracks(12)
+    const tracks = await trendingTracksWithFallback(12)
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({ tracks })
   })
@@ -107,7 +107,7 @@ export function createApp() {
   app.get('/api/music/search', async (c) => {
     const term = (c.req.query('q') || '').trim().slice(0, 80)
     if (term.length < 2) return c.json({ tracks: [] })
-    const tracks = await searchTracks(term, 12)
+    const tracks = await searchTracksWithFallback(term, 12)
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({ tracks })
   })

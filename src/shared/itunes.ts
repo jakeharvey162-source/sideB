@@ -371,3 +371,76 @@ export async function fetchLyrics(input: {
     instrumental: Boolean(hit.instrumental),
   }
 }
+
+const toTrackRecord = (r: {
+  id: number
+  title: string
+  artist: string
+  album?: string
+  art?: string
+  p?: string
+  d?: number
+}): Track => ({
+  id: `itunes-${r.id}`,
+  title: r.title.slice(0, 120),
+  artist: r.artist.slice(0, 120),
+  album: (r.album ?? '').slice(0, 120),
+  artworkUrl: r.art ?? '',
+  previewUrl: r.p ?? '',
+  duration: Math.round(r.d ?? 0),
+  syncedLyrics: '',
+})
+
+import { SEARCH_CATALOG } from './search-catalog'
+import { TRENDING_FALLBACK } from './trending-fallback'
+
+const toTrackFallback = (id: string, r: {
+  t: string
+  a: string
+  al?: string
+  art?: string
+  p?: string
+  d?: number
+}): Track => ({
+  id: `itunes-${id.replace(/^itunes-/, '')}`,
+  title: r.t.slice(0, 120),
+  artist: r.a.slice(0, 120),
+  album: (r.al ?? '').slice(0, 120),
+  artworkUrl: r.art ?? '',
+  previewUrl: r.p ?? '',
+  duration: Math.round(r.d ?? 0),
+  syncedLyrics: '',
+})
+
+/**
+ * Search with an offline fallback: if iTunes is unreachable from this
+ * location, match the query against a bundled catalog of well-known songs so
+ * the tab still returns real, playable tracks instead of an empty list.
+ */
+export async function searchTracksWithFallback(
+  term: string,
+  limit = 12,
+): Promise<Track[]> {
+  const live = await searchTracks(term, limit)
+  if (live.length) return live
+  const want = term.trim().toLowerCase()
+  if (!want) return []
+  return SEARCH_CATALOG.filter((entry) =>
+    `${entry.title} ${entry.artist}`.toLowerCase().includes(want),
+  )
+    .slice(0, limit)
+    .map((entry) => toTrackRecord(entry))
+}
+
+/**
+ * Trending with an offline fallback: if Apple's top-songs feed or the
+ * resulting lookup fails, return the bundled recent top songs so the tab is
+ * never blank on a location that can't reach Apple.
+ */
+export async function trendingTracksWithFallback(limit = 12): Promise<Track[]> {
+  const live = await trendingTracks(limit)
+  if (live.length) return live
+  return Object.entries(TRENDING_FALLBACK)
+    .slice(0, limit)
+    .map(([id, record]) => toTrackFallback(id, record))
+}
