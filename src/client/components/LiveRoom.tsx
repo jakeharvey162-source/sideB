@@ -106,7 +106,6 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const [remotePlaying, setRemotePlaying] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
   const [copied, setCopied] = useState(false)
   const [flash, setFlash] = useState(false)
   const localRef = useRef<HTMLVideoElement>(null)
@@ -200,7 +199,6 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     setError('')
     setRemoteReady(false)
     setRemotePlaying(false)
-    setAttempt((value) => value + 1)
     const peer = new Ctor(undefined, peerOptions)
     peerRef.current = peer
     peer.on('open', () => {
@@ -333,7 +331,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       role === 'host' ? 25000 : 15000,
     )
     return () => window.clearTimeout(timer)
-  }, [room, remoteReady, role, attempt, error])
+  }, [room, remoteReady, role, error])
 
   const connectHost = (id: string) => {
     const Ctor = window.Peer
@@ -350,7 +348,6 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     setError('')
     setRemoteReady(false)
     setRemotePlaying(false)
-    setAttempt((value) => value + 1)
     peer.on('open', () => {
       if (peerRef.current !== peer) return
       setStatus('Room open — send the link.')
@@ -413,8 +410,6 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       if (role === 'host') connectHost(room)
       else connectGuest(room)
     }, role === 'host' ? 300 : 0)
-    // Clean up the timeout on unmount / next reconnect attempt.
-    return () => window.clearTimeout(reconnectRef.current as number)
   }
 
   // Ensure the timeout is cleared when the component unmounts.
