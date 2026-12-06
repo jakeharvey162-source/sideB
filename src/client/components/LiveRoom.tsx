@@ -110,6 +110,10 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const [copied, setCopied] = useState(false)
   const [flash, setFlash] = useState(false)
   const [filter, setFilter] = useState(draft.filter ?? 'original')
+  const [micMuted, setMicMuted] = useState(false)
+  const [guestCount, setGuestCount] = useState(0)
+  const [remoteStreams, setRemoteStreams] = useState<MediaStream[]>([])
+  const [backgrounded, setBackgrounded] = useState(false)
   const filterSpec = filterById(filter)
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
@@ -133,7 +137,18 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     if (remoteRef.current) remoteRef.current.srcObject = null
   }
 
+  const toggleMic = () => {
+    const nextMuted = !micMuted
+    setMicMuted(nextMuted)
+    streamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = !nextMuted
+    })
+  }
+
   const attachRemote = (stream: MediaStream) => {
+    // Track multiple remote streams for multi-guest support.
+    setRemoteStreams((prev) => [...prev.filter((s) => s !== stream), stream])
+    setGuestCount((prev) => Math.max(prev, 1))
     const video = remoteRef.current
     if (!video) return
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
@@ -142,8 +157,14 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       track.onended = () =>
         remoteLost('The other camera stopped sending video. Tap Reconnect.')
     })
+    stream.getAudioTracks().forEach((track) => {
+      track.onended = () =>
+        remoteLost('The other camera stopped sending audio. Tap Reconnect.')
+    })
     video.srcObject = stream
-    video.muted = true
+    // Keep audio unmuted so the remote user can be heard; mobile Safari
+    // may still require a user gesture — the tap-to-play overlay handles it.
+    video.muted = false
     setRemoteReady(true)
     setRemotePlaying(false)
     setReconnecting(false)
@@ -175,6 +196,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     call.on('close', () => {
       if (callRef.current !== call) return
       callRef.current = null
+      setGuestCount((prev) => Math.max(0, prev - 1))
+      setRemoteStreams((prev) => prev.filter((s) => s !== remoteStreamRef.current))
       remoteLost('The other camera disconnected. Tap Reconnect.')
     })
     call.on('error', () => {
@@ -245,7 +268,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
           width: { ideal: 1280 },
           height: { ideal: 960 },
         },
-        audio: false,
+        audio: true,
       })
       streamRef.current = stream
       if (localRef.current) {
@@ -270,6 +293,36 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     return () => stopEverything()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Background / tab recovery: when the tab becomes visible again, check if
+  // the connection is still alive and re-attempt if needed. Clean up on
+  // beforeunload so we don't leave a dead peer connection behind.
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setBackgrounded(false)
+        // Resume video playback (mobile browsers pause on background).
+        void localRef.current?.play().catch(() => undefined)
+        void remoteRef.current?.play().catch(() => undefined)
+        // If we were backgrounded and the connection dropped, reconnect.
+        if (backgrounded && room && !remoteReady && !error) {
+          reconnect()
+        }
+      } else {
+        setBackgrounded(true)
+      }
+    }
+    const handleBeforeUnload = () => {
+      stopEverything()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backgrounded, room, remoteReady, error])
 
   useEffect(() => {
     if (!remoteReady) return
@@ -358,6 +411,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     peer.on('call', (call) => {
       if (peerRef.current !== peer || !streamRef.current) return
       call.answer(streamRef.current)
+      setGuestCount((prev) => prev + 1)
       watchCall(call)
     })
     peer.on('error', (peerError) => {
@@ -402,6 +456,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     setStatus('Reconnecting…')
     setRemoteReady(false)
     setRemotePlaying(false)
+    setGuestCount(0)
+    setRemoteStreams([])
     if (remoteRef.current) remoteRef.current.srcObject = null
     callRef.current?.close()
     callRef.current = null
@@ -608,7 +664,20 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
           <p className="live-status" role="status">
             <span className={remoteReady ? 'live-dot' : 'live-pulse'} />
             {status}
+            {guestCount > 1 && (
+              <span className="live-guest-count"> · {guestCount} connected</span>
+            )}
           </p>
+
+          <button
+            type="button"
+            className={`pill ${micMuted ? 'on' : ''}`}
+            onClick={toggleMic}
+            aria-pressed={micMuted}
+            aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+          >
+            {micMuted ? '🔇 Mic muted' : '🎤 Mic live'}
+          </button>
 
           {error && (
             <p className="live-error" role="alert">

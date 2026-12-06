@@ -4232,6 +4232,8 @@ input {
   gap: clamp(16px, 3vw, 40px);
   align-items: center;
   justify-items: center;
+  /* Allow the CD disc to overlap the photo area on the left. */
+  overflow: visible;
 }
 
 .cdcase-viewfinder {
@@ -4451,11 +4453,14 @@ input {
   align-items: center;
   gap: 8px;
   padding-right: 10px;
+  /* Position the CD as a large arc framing the photo on the left. */
+  margin-left: -60px;
+  z-index: 2;
 }
 
 .cdcase-disc {
   position: relative;
-  width: clamp(170px, 22vw, 275px);
+  width: clamp(250px, 35vw, 400px);
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
