@@ -9,7 +9,7 @@ export default async function handler(
     res.status(405).json({ error: 'Method not allowed.' })
     return
   }
-  const tracks = await trendingTracksWithFallback(12)
+  const tracks = await trendingTracksWithFallback(30)
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
   res.status(200).json({ tracks })
 }

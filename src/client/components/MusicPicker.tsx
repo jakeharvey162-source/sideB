@@ -7,8 +7,108 @@ import {
   lanes,
   trendingTracks,
 } from '../lib/api'
-import { searchTracksWithFallback } from '../../shared/itunes'
+import {
+  searchTracksWithFallback,
+  trendingTracksWithFallback,
+} from '../../shared/itunes'
 import { music } from '../lib/audio'
+
+type ItunesSong = {
+  kind?: string
+  trackId?: number
+  trackName?: string
+  artistName?: string
+  collectionName?: string
+  artworkUrl100?: string
+  previewUrl?: string
+  trackTimeMillis?: number
+}
+
+const artwork600 = (url?: string) =>
+  url ? url.replace(/\d+x\d+bb\.(jpg|png)$/i, '600x600bb.jpg') : ''
+
+/** Map raw iTunes Search API results into playable Tracks. */
+function itunesToTracks(results: unknown): Track[] {
+  const list = Array.isArray(results) ? (results as ItunesSong[]) : []
+  const seen = new Set<string>()
+  const tracks: Track[] = []
+  for (const song of list) {
+    if (!song?.trackId || !song.trackName || !song.artistName) continue
+    if (!song.previewUrl) continue
+    if (song.kind && song.kind !== 'song') continue
+    const id = `itunes-${song.trackId}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    tracks.push({
+      id,
+      title: song.trackName.slice(0, 120),
+      artist: song.artistName.slice(0, 120),
+      album: (song.collectionName ?? '').slice(0, 120),
+      artworkUrl: artwork600(song.artworkUrl100),
+      previewUrl: song.previewUrl,
+      duration: Math.round((song.trackTimeMillis ?? 0) / 1000),
+      syncedLyrics: '',
+    })
+  }
+  return tracks
+}
+
+function itunesSearchUrl(term: string, limit: number) {
+  const query = new URLSearchParams({
+    term,
+    media: 'music',
+    entity: 'song',
+    limit: String(limit),
+  })
+  return `https://itunes.apple.com/search?${query}`
+}
+
+/** JSONP fallback for browsers/regions where the iTunes fetch is CORS-blocked. */
+function itunesJsonp(url: string): Promise<ItunesSong[]> {
+  return new Promise((resolve) => {
+    const callback = `__sidebItunes_${Date.now()}_${Math.round(
+      Math.random() * 1e6,
+    )}`
+    const script = document.createElement('script')
+    const timer = window.setTimeout(() => finish([]), 8000)
+    const finish = (results: ItunesSong[]) => {
+      window.clearTimeout(timer)
+      try {
+        delete (window as unknown as Record<string, unknown>)[callback]
+      } catch {
+        /* ignore */
+      }
+      script.remove()
+      resolve(results)
+    }
+    ;(window as unknown as Record<string, unknown>)[callback] = (
+      data: { results?: ItunesSong[] },
+    ) => finish(data?.results ?? [])
+    script.onerror = () => finish([])
+    script.src = `${url}&callback=${callback}`
+    document.head.appendChild(script)
+  })
+}
+
+/** Direct browser → iTunes fetch, with a JSONP fallback. Zero server needed. */
+async function fetchItunesTracks(term: string, limit = 30): Promise<Track[]> {
+  const url = itunesSearchUrl(term, limit)
+  try {
+    const response = await fetch(url, { cache: 'no-store' })
+    if (response.ok) {
+      const data = (await response.json()) as { results?: ItunesSong[] }
+      const tracks = itunesToTracks(data?.results).slice(0, limit)
+      if (tracks.length) return tracks
+    }
+  } catch {
+    /* blocked by CORS — fall through to JSONP */
+  }
+  try {
+    return itunesToTracks(await itunesJsonp(url)).slice(0, limit)
+  } catch {
+    return []
+  }
+}
 
 type Props = {
   track: Track | null
@@ -90,6 +190,29 @@ export function MusicPicker({ track, onSelect }: Props) {
     }
   }, [handpicked])
 
+  // Primary trending layer: fetch straight from iTunes on first render, so the
+  // shelf fills on Vercel even when the /api/music/* functions are unavailable.
+  useEffect(() => {
+    let live = true
+    fetchItunesTracks('top hits', 30)
+      .then(async (tracks) => {
+        if (!live) return
+        if (tracks.length) {
+          setResults((current) => current ?? tracks)
+          return
+        }
+        // Last resort: the bundled trending catalog (no network at all).
+        const bundled = await trendingTracksWithFallback(30)
+        if (live && bundled.length) {
+          setResults((current) => current ?? bundled)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
   useEffect(() => {
     // Reset visibleCount to 6 whenever search query changes
     if (query.trim().length >= 2 && results) {
@@ -130,8 +253,10 @@ export function MusicPicker({ track, onSelect }: Props) {
     setError('')
     setArtist(null)
     try {
-      // Use searchTracksWithFallback so songs show on Vercel without any env vars
-      const tracks = await searchTracksWithFallback(term, 30)
+      // Primary: fetch straight from iTunes in the browser (no server needed).
+      // Backup: the bundled fallback catalog keeps the shelf alive offline.
+      let tracks = await fetchItunesTracks(term, 30)
+      if (!tracks.length) tracks = await searchTracksWithFallback(term, 30)
       setResults(tracks)
       setVisibleCount(6) // Reset to first 6 on new search
       if (!tracks.length)

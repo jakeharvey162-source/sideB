@@ -7,21 +7,23 @@ import { Landing } from './components/Landing'
 import { Result, Sent } from './components/Result'
 import { Studio } from './components/Studio'
 import { Toast } from './components/bits'
-import {
-  copyText,
-  createSession,
-  loadSession,
-  saveRightHalf,
-} from './lib/api'
+import { copyText, loadSession, saveRightHalf } from './lib/api'
 import { DEFAULT_DRAFT, draftFromBooth, type Draft } from './lib/draft'
 import type { FilterId } from '../shared/types'
 import { readHashBooth, serverLink, statelessLink } from './lib/session'
+import {
+  compressPosesForLink,
+  coopLink,
+  hasCoopParam,
+  readCoopParam,
+} from './lib/coop'
 
 type Route =
   | { name: 'home' }
   | { name: 'booth' }
   | { name: 'session'; id: string }
   | { name: 'live' }
+  | { name: 'coop' }
 
 type Screen =
   | 'landing'
@@ -33,6 +35,7 @@ type Screen =
   | 'error'
 
 function parseRoute(): Route {
+  if (hasCoopParam()) return { name: 'coop' }
   const { pathname } = location
   if (/^\/session\/live\/?$/i.test(pathname)) return { name: 'live' }
   const session = pathname.match(/^\/session\/([a-z0-9]{6,24})\/?$/i)
@@ -100,7 +103,12 @@ function App() {
   const routeKey = route.name === 'session' ? `session:${route.id}` : route.name
 
   useEffect(() => {
-    if (route.name !== 'session' && route.name !== 'live') return
+    if (
+      route.name !== 'session' &&
+      route.name !== 'live' &&
+      route.name !== 'coop'
+    )
+      return
     let alive = true
     setScreen('loading')
     setLoadError('')
@@ -116,6 +124,18 @@ function App() {
       setRetakeIndex(null)
       setHostFilter(booth.filter)
       setScreen(booth.posesB.length === 4 ? 'result' : 'capture')
+    }
+
+    if (route.name === 'coop') {
+      const booth = readCoopParam()
+      if (!booth) {
+        setLoadError('This co-op link is missing its photos. Ask for a fresh one.')
+        setScreen('error')
+        return
+      }
+      apply(booth, true)
+      setShareLink(coopLink(booth))
+      return
     }
 
     if (route.name === 'live') {
@@ -210,9 +230,11 @@ function App() {
         return
       }
       if (role === 'guest' && localBooth) {
+        const posesForLink =
+          draft.mode === 'coop' ? await compressPosesForLink(posesB) : posesB
         const updated: Booth = {
           ...localBooth,
-          posesB,
+          posesB: posesForLink,
           cityB: draft.cityB,
           nameB: draft.nameB,
           filter: draft.filter,
@@ -222,24 +244,54 @@ function App() {
           updatedAt: Date.now(),
         }
         setLocalBooth(updated)
-        setShareLink(statelessLink(updated))
+        setShareLink(
+          draft.mode === 'coop' ? coopLink(updated) : statelessLink(updated),
+        )
         setScreen('result')
-        notify('Your half is in. Copy the full link for your person.')
+        notify('Your half is in. The full strip is ready to save.')
         return
       }
       if (draft.mode === 'coop') {
-        const { booth, stateless } = await createSession({ ...draft, posesA })
-        setBoothId(stateless ? null : booth.id)
-        setLocalBooth(stateless ? booth : null)
-        const link = stateless ? statelessLink(booth) : serverLink(booth.id)
+        // 100% client-side, stateless co-op link: 480px webp frames compressed
+        // with lz-string into /?coop=... — no server, no database, no 404s.
+        const poses = await compressPosesForLink(posesA)
+        const now = Date.now()
+        const booth: Booth = {
+          id: 'live',
+          mode: 'coop',
+          layout: 'strip',
+          theme: draft.theme,
+          track: draft.track
+            ? {
+                ...draft.track,
+                syncedLyrics: (draft.track.syncedLyrics ?? '').slice(0, 1200),
+              }
+            : null,
+          filter: draft.filter,
+          frame: draft.frame,
+          cityA: draft.cityA,
+          cityB: draft.cityB,
+          nameA: draft.nameA,
+          nameB: draft.nameB,
+          showDate: draft.showDate,
+          showCities: draft.showCities,
+          showGrain: draft.showGrain,
+          posesA: poses,
+          posesB: [],
+          createdAt: now,
+          updatedAt: now,
+        }
+        setBoothId(null)
+        setLocalBooth(booth)
+        const link = coopLink(booth)
         setShareLink(link)
         const ok = await copyText(link)
         setCopied(ok)
         setScreen('sent')
         notify(
           ok
-            ? 'Session saved · link copied. Send it to your person.'
-            : 'Session saved. Copy the link below.',
+            ? 'Link Copied! Send it to your person.'
+            : 'Your co-op link is ready. Copy it below.',
         )
         return
       }

@@ -145,10 +145,44 @@ export async function loadLyrics(track: Track): Promise<string> {
     const body = await request<{ syncedLyrics?: string }>(
       `/api/music/lyrics?${query}`,
     )
-    return body.syncedLyrics ?? ''
+    if (body.syncedLyrics) return body.syncedLyrics
   } catch {
-    return ''
+    /* fall through to a direct LRCLIB lookup */
   }
+  // Direct LRCLIB fallback so lyrics still arrive when the serverless route is
+  // unavailable (e.g. Vercel without the /api functions).
+  try {
+    const exact = new URLSearchParams({
+      track_name: track.title,
+      artist_name: track.artist,
+    })
+    if (track.album) exact.set('album_name', track.album)
+    if (track.duration) exact.set('duration', String(track.duration))
+    const direct = await fetch(`https://lrclib.net/api/get?${exact}`, {
+      headers: { Accept: 'application/json' },
+    })
+    if (direct.ok) {
+      const data = (await direct.json()) as { syncedLyrics?: string }
+      if (data?.syncedLyrics) return data.syncedLyrics
+    }
+    const loose = new URLSearchParams({
+      track_name: track.title,
+      artist_name: track.artist,
+    })
+    const search = await fetch(`https://lrclib.net/api/search?${loose}`, {
+      headers: { Accept: 'application/json' },
+    })
+    if (search.ok) {
+      const rows = (await search.json()) as { syncedLyrics?: string }[]
+      const hit = Array.isArray(rows)
+        ? rows.find((row) => row?.syncedLyrics)
+        : undefined
+      if (hit?.syncedLyrics) return hit.syncedLyrics
+    }
+  } catch {
+    /* no lyrics anywhere — the shelf still works */
+  }
+  return ''
 }
 
 export async function copyText(value: string) {

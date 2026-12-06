@@ -261,7 +261,21 @@ export function ShareLink({
       <div className="share-row">
         <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
         <button type="button" className="cta small" onClick={onCopy}>
-          {copied ? 'Copied ✓' : 'Copy link'}
+          {copied ? 'Link Copied! ✓' : 'Copy Link'}
+        </button>
+      </div>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+        <a
+          className="cta small outline"
+          style={{ textDecoration: 'none' }}
+          href={`https://wa.me/?text=${encodeURIComponent(url)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Share via WhatsApp
+        </a>
+        <button type="button" className="quiet small" onClick={onCopy}>
+          {copied ? 'Link Copied!' : 'Copy Link'}
         </button>
       </div>
       <p className="share-note">
