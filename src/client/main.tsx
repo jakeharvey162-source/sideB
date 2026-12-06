@@ -4,6 +4,7 @@ import './style.css'
 import type { Booth } from '../shared/types'
 import { Capture } from './components/Capture'
 import { Landing } from './components/Landing'
+import { LiveRoom } from './components/LiveRoom'
 import { Result, Sent } from './components/Result'
 import { Studio } from './components/Studio'
 import { Toast } from './components/bits'
@@ -23,6 +24,7 @@ type Route =
   | { name: 'booth' }
   | { name: 'session'; id: string }
   | { name: 'live' }
+  | { name: 'live-room' }
   | { name: 'coop' }
 
 type Screen =
@@ -31,12 +33,18 @@ type Screen =
   | 'studio'
   | 'result'
   | 'sent'
+  | 'live'
   | 'loading'
   | 'error'
 
 function parseRoute(): Route {
   if (hasCoopParam()) return { name: 'coop' }
   const { pathname } = location
+  if (
+    /^\/live-room\/?$/i.test(pathname) ||
+    new URLSearchParams(location.search).has('live')
+  )
+    return { name: 'live-room' }
   if (/^\/session\/live\/?$/i.test(pathname)) return { name: 'live' }
   const session = pathname.match(/^\/session\/([a-z0-9]{6,24})\/?$/i)
   if (session) return { name: 'session', id: session[1] }
@@ -50,6 +58,7 @@ function App() {
     const name = parseRoute().name
     if (name === 'home') return 'landing'
     if (name === 'booth') return 'capture'
+    if (name === 'live-room') return 'live'
     return 'loading'
   })
   const [draft, setDraft] = useState<Draft>(DEFAULT_DRAFT)
@@ -87,6 +96,7 @@ function App() {
       const next = parseRoute()
       setRoute(next)
       if (next.name === 'home') setScreen('landing')
+      if (next.name === 'live-room') setScreen('live')
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -179,6 +189,16 @@ function App() {
     setCopied(false)
     go('/booth')
     setScreen('capture')
+  }
+
+  const startLive = () => {
+    go('/live-room')
+    setScreen('live')
+  }
+
+  const closeLive = () => {
+    go('/')
+    setScreen('landing')
   }
 
   const leaveBooth = () => {
@@ -330,7 +350,16 @@ function App() {
   return (
     <div className={`app theme-${theme}`} data-theme={theme}>
       {screen === 'landing' && (
-        <Landing draft={draft} onChange={onChange} onStart={startBooth} />
+        <Landing
+          draft={draft}
+          onChange={onChange}
+          onStart={startBooth}
+          onLive={startLive}
+        />
+      )}
+
+      {screen === 'live' && (
+        <LiveRoom draft={draft} onClose={closeLive} notify={notify} />
       )}
 
       {screen === 'capture' && (

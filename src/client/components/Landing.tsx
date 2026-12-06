@@ -14,9 +14,10 @@ type Props = {
   draft: Draft
   onChange: (patch: Partial<Draft>) => void
   onStart: () => void
+  onLive: () => void
 }
 
-export function Landing({ draft, onChange, onStart }: Props) {
+export function Landing({ draft, onChange, onStart, onLive }: Props) {
   const [, setPreviewing] = useState(false)
   const pending = useRef('')
   useEffect(() => {
@@ -147,6 +148,20 @@ export function Landing({ draft, onChange, onStart }: Props) {
               }
             />
           </div>
+          {draft.mode === 'coop' && (
+            <div className="coop-live-note">
+              <div>
+                <span className="micro-label">Optional · live room</span>
+                <p>
+                  Want to see each other while you shoot? Open a live camera
+                  room first, then take one picture together.
+                </p>
+              </div>
+              <button type="button" className="pill" onClick={onLive}>
+                Open a live room →
+              </button>
+            </div>
+          )}
           {draft.mode === 'solo' && (
             <div className="layout-row">
               <span className="micro-label">Strip format</span>

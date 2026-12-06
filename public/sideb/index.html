@@ -79,32 +79,6 @@
     transition: color 160ms ease;
   }
   .nav a:hover { color: #fff; }
-  .nav-coop {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    padding: 0;
-    font: 12px/1 var(--mono);
-    letter-spacing: 0.22em;
-    text-transform: lowercase;
-    transition: color 160ms ease;
-  }
-  .nav-coop:hover { color: #fff; }
-  .nav-coop i {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: rgba(255, 235, 220, 0.45);
-    box-shadow: 0 0 0 3px rgba(255, 235, 220, 0.08);
-    transition: background 200ms ease, box-shadow 200ms ease;
-  }
-  .nav-coop.live i {
-    background: #b9d99a;
-    box-shadow: 0 0 9px rgba(185, 217, 154, 0.8);
-  }
 
   .brandline {
     position: fixed;
@@ -167,60 +141,6 @@
     transition: opacity 240ms ease;
   }
   .viewfinder video.is-hidden { display: block !important; opacity: 0; }
-
-  /* Live co-op: both feeds share the existing viewfinder. */
-  #guest-video { display: none; }
-  .viewfinder.coop-active #video {
-    position: absolute;
-    inset: 0 50% 0 0;
-    width: 50%;
-    height: 100%;
-  }
-  .viewfinder.coop-active #guest-video {
-    display: block;
-    position: absolute;
-    inset: 0 0 0 50%;
-    width: 50%;
-    height: 100%;
-    z-index: 1;
-  }
-  .coop-divider {
-    display: none;
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    width: 1px;
-    z-index: 3;
-    background: rgba(255, 255, 255, 0.62);
-    box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
-  }
-  .viewfinder.coop-active .coop-divider { display: block; }
-  .coop-live {
-    display: none;
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    z-index: 6;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-    color: rgba(255, 250, 244, 0.88);
-    background: rgba(14, 6, 8, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    font: 8px/1 var(--mono);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    backdrop-filter: blur(5px);
-  }
-  .viewfinder.coop-active .coop-live { display: inline-flex; }
-  .coop-live i {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: #b9d99a;
-    box-shadow: 0 0 7px rgba(185, 217, 154, 0.9);
-  }
 
   .booth-caption {
     position: absolute;
@@ -353,31 +273,22 @@
     border-radius: 50%;
     z-index: 1;
     background:
-      repeating-radial-gradient(circle at 50% 50%,
-        rgba(255, 255, 255, 0) 0 4px,
-        rgba(255, 255, 255, 0.06) 4px 5px,
-        rgba(0, 0, 0, 0.035) 5px 6px),
       radial-gradient(circle at 50% 50%,
         #161616 0 24px,
         #0c0c0c 24px 30px,
-        rgba(255, 255, 255, 0.58) 30px 32px,
-        rgba(190, 196, 200, 0.68) 32px 35px,
-        rgba(255, 255, 255, 0.1) 35px 36px,
+        rgba(255, 255, 255, 0.55) 30px 33px,
+        rgba(190, 196, 200, 0.65) 33px 36px,
         rgba(255, 255, 255, 0) 36px 37px),
       conic-gradient(from 8deg,
         #c9ccd0, #f6f7f8, #a7adb2, #ffffff, #b9bec2, #eef0f1,
         #9aa1a6, #fbfcfc, #c4c8cb, #ffffff, #a9b0b5, #e9ebec,
         #c9ccd0);
     box-shadow:
-      0 30px 70px rgba(0, 0, 0, 0.6),
-      0 0 0 1px rgba(255, 255, 255, 0.32),
-      0 0 54px rgba(255, 235, 215, 0.08),
-      inset 0 0 46px rgba(0, 0, 0, 0.24),
-      inset 0 0 4px rgba(255, 255, 255, 0.85);
-    filter: drop-shadow(0 0 26px rgba(255, 240, 225, 0.1));
+      0 24px 60px rgba(0, 0, 0, 0.55),
+      inset 0 0 40px rgba(0, 0, 0, 0.22),
+      inset 0 0 4px rgba(255, 255, 255, 0.8);
     animation: spin 28s linear infinite;
     animation-play-state: paused;
-    will-change: transform;
   }
   .cd.spin { animation-play-state: running; }
 
@@ -402,11 +313,9 @@
     inset: 0;
     border-radius: 50%;
     background:
-      radial-gradient(circle at 50% 50%, transparent 0 34%, rgba(255,255,255,0.16) 35%, transparent 36%),
-      radial-gradient(ellipse 40% 18% at 34% 26%, rgba(255,255,255,0.66), transparent 70%),
-      radial-gradient(ellipse 34% 12% at 66% 72%, rgba(255,255,255,0.46), transparent 70%),
-      radial-gradient(circle at 50% 50%, transparent 0 68%, rgba(255,255,255,0.2) 69%, transparent 70%);
-    opacity: 0.62;
+      radial-gradient(ellipse 40% 18% at 34% 26%, rgba(255,255,255,0.6), transparent 70%),
+      radial-gradient(ellipse 34% 12% at 66% 72%, rgba(255,255,255,0.4), transparent 70%);
+    opacity: 0.55;
   }
 
   .cd-label {
@@ -421,7 +330,6 @@
     letter-spacing: 3.2px;
   }
   .cd-text.small { fill: rgba(96, 92, 88, 0.7); font-size: 9px; letter-spacing: 2.6px; }
-  .cd-ring { fill: none; stroke: rgba(74, 70, 66, 0.26); stroke-width: 1; }
 
   @keyframes spin {
     from { transform: rotate(0deg); }
@@ -537,103 +445,6 @@
   }
   .panel-actions button.ghost:hover { background: rgba(255, 255, 255, 0.06); }
 
-  /* Co-op room sheet */
-  .coop-modal {
-    position: fixed;
-    inset: 0;
-    z-index: 120;
-    display: grid;
-    place-items: center;
-    padding: 18px;
-    background: rgba(7, 2, 4, 0.56);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
-  }
-  .coop-card {
-    position: relative;
-    width: min(392px, 92vw);
-    padding: 26px 26px 22px;
-    color: var(--ink);
-    background: #f8f1e5;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-  }
-  .coop-close {
-    position: absolute;
-    top: 9px;
-    right: 11px;
-    border: 0;
-    background: none;
-    color: rgba(44, 38, 32, 0.48);
-    font: 22px/1 var(--serif);
-    cursor: pointer;
-  }
-  .coop-kicker {
-    margin: 0 0 9px;
-    color: rgba(90, 67, 55, 0.55);
-    font: 9px/1 var(--mono);
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
-  }
-  .coop-card h2 {
-    margin: 0 0 10px;
-    font: 400 31px/1.04 var(--serif);
-    color: #2c2620;
-  }
-  .coop-card h2 em { color: #a86a58; }
-  .coop-copy {
-    margin: 0 0 16px;
-    color: rgba(44, 38, 32, 0.7);
-    font: 11px/1.65 var(--mono);
-    letter-spacing: 0.02em;
-  }
-  .coop-status {
-    padding: 9px 10px;
-    margin-bottom: 12px;
-    color: rgba(44, 38, 32, 0.78);
-    background: rgba(44, 38, 32, 0.05);
-    border-left: 2px solid rgba(168, 106, 88, 0.55);
-    font: 9px/1.6 var(--mono);
-    letter-spacing: 0.04em;
-  }
-  .coop-create, .coop-copy-btn, .coop-stop {
-    width: 100%;
-    border: 1px solid #3a2b23;
-    background: #2c2620;
-    color: #f8f1e5;
-    padding: 12px 14px;
-    font: 9px/1 var(--mono);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    cursor: pointer;
-    transition: background 160ms ease, transform 160ms ease;
-  }
-  .coop-create:hover, .coop-copy-btn:hover { background: #4a3a31; transform: translateY(-1px); }
-  .coop-create:disabled { opacity: 0.55; cursor: progress; }
-  .coop-invite { margin-top: 9px; display: flex; gap: 7px; }
-  .coop-invite input {
-    flex: 1;
-    min-width: 0;
-    border: 1px solid rgba(44, 38, 32, 0.24);
-    background: rgba(255, 255, 255, 0.55);
-    color: #2c2620;
-    padding: 10px;
-    font: 9px/1.2 var(--mono);
-  }
-  .coop-copy-btn { width: auto; white-space: nowrap; padding: 0 12px; }
-  .coop-stop {
-    margin-top: 8px;
-    background: transparent;
-    color: rgba(44, 38, 32, 0.6);
-    border-color: rgba(44, 38, 32, 0.25);
-  }
-  .coop-fine {
-    margin: 14px 0 0;
-    color: rgba(44, 38, 32, 0.4);
-    font: 8px/1.5 var(--mono);
-    letter-spacing: 0.08em;
-    text-transform: lowercase;
-  }
   @media (max-width: 980px) {
     .cd { width: 330px; height: 330px; margin-top: -165px; left: calc(50% + 84px); }
   }
@@ -643,7 +454,6 @@
     .result-panel { width: min(340px, 88vw); }
     .cd { display: none; }
     .brandline { display: none; }
-    .coop-card { padding: 22px 20px 18px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .cd, .flash.flashing, .strip, .lyric.tick, .countdown.pop { animation: none !important; }
@@ -656,7 +466,6 @@
   <a href="#home">home</a>
   <a href="#about">about</a>
   <a href="#contact">contact</a>
-  <button type="button" class="nav-coop" id="coop-btn">co-op <i aria-hidden="true"></i></button>
 </nav>
 
 <main class="stage" id="home">
@@ -664,9 +473,6 @@
     <div class="booth" id="booth">
       <div class="viewfinder" id="viewfinder">
         <video id="video" playsinline autoplay muted></video>
-        <video id="guest-video" playsinline autoplay muted></video>
-        <span class="coop-divider" id="coop-divider" aria-hidden="true"></span>
-        <span class="coop-live"><i aria-hidden="true"></i> co-op · live</span>
 
         <div class="start-overlay" id="start-overlay">
           <button type="button" class="start-btn" id="start-btn" hidden>start</button>
@@ -696,25 +502,7 @@
       <text class="cd-text small">
         <textPath href="#arc-bottom" startOffset="50%" text-anchor="middle">THE SIDEB TAPES</textPath>
       </text>
-      <circle class="cd-ring" cx="210" cy="210" r="78"></circle>
     </svg>
-  </div>
-
-  <div class="coop-modal" id="coop-modal" hidden>
-    <div class="coop-card" role="dialog" aria-modal="true" aria-labelledby="coop-title">
-      <button type="button" class="coop-close" id="coop-close" aria-label="close">×</button>
-      <p class="coop-kicker">sideb · live co-op</p>
-      <h2 id="coop-title">two rooms, <em>one strip.</em></h2>
-      <p class="coop-copy">Open a room and send the link. When your friend joins, both cameras appear side by side in the viewfinder — press start and you shoot the same four frames together.</p>
-      <div class="coop-status" id="coop-status">create a room, then send the link to your friend.</div>
-      <button type="button" class="coop-create" id="coop-create">create co-op room</button>
-      <div class="coop-invite" id="coop-invite" hidden>
-        <input id="coop-url" readonly aria-label="Co-op invite link" />
-        <button type="button" class="coop-copy-btn" id="coop-copy">copy</button>
-      </div>
-      <button type="button" class="coop-stop" id="coop-stop" hidden>leave co-op</button>
-      <p class="coop-fine">no account · no storage · camera stays in the browser</p>
-    </div>
   </div>
 
   <section class="result" id="result" aria-label="Your photo strip">
@@ -740,7 +528,6 @@
 
 <noscript><p style="position:fixed;bottom:20px;right:30px;font:12px monospace;color:#fff">This photobooth needs JavaScript and camera access.</p></noscript>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 (() => {
   'use strict';
@@ -786,30 +573,12 @@
   const cd = $('cd');
   const saveBtn = $('save-strip');
   const retakeBtn = $('retake');
-  const guestVideo = $('guest-video');
-  const coopBtn = $('coop-btn');
-  const coopModal = $('coop-modal');
-  const coopClose = $('coop-close');
-  const coopCreate = $('coop-create');
-  const coopInvite = $('coop-invite');
-  const coopUrl = $('coop-url');
-  const coopCopy = $('coop-copy');
-  const coopStop = $('coop-stop');
-  const coopStatus = $('coop-status');
 
   let stream = null;
   let state = 'idle'; // idle | shooting | developing | result
   let frames = [];
-  let coopRemoteFrames = [];
   let audioCtx = null;
   let runToken = 0;
-
-  // Live co-op state. PeerJS only handles signalling; video stays peer-to-peer.
-  let peer = null;
-  let conn = null;
-  let coopRole = null; // host | guest
-  let coopRoom = '';
-  let guestStream = null;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const setNote = (text) => { if (overlayNote) overlayNote.textContent = text; };
@@ -915,79 +684,47 @@
     return myToken === runToken;
   }
 
-  function drawCover(g, media, x, y, w, h) {
-    if (!media) return;
-    const vw = media.videoWidth || 1280;
-    const vh = media.videoHeight || 960;
-    const scale = Math.max(w / vw, h / vh);
-    const sw = w / scale;
-    const sh = h / scale;
-    const sx = (vw - sw) / 2;
-    const sy = (vh - sh) / 2;
-    g.save();
-    g.translate(x + w, y);
-    g.scale(-1, 1);
-    g.filter = VINTAGE_FILTER;
-    g.drawImage(media, sx, sy, sw, sh, 0, 0, w, h);
-    g.restore();
-  }
-
   function captureShot() {
     try {
       const canvas = document.createElement('canvas');
       canvas.width = FRAME_W;
       canvas.height = FRAME_H;
       const g = canvas.getContext('2d');
-      if (guestStream) {
-        const half = FRAME_W / 2;
-        drawCover(g, video, 0, 0, half, FRAME_H);
-        drawCover(g, guestVideo, half, 0, half, FRAME_H);
-        g.fillStyle = 'rgba(255, 252, 245, 0.78)';
-        g.fillRect(half - 1, 0, 2, FRAME_H);
-      } else {
-        drawCover(g, video, 0, 0, FRAME_W, FRAME_H);
-      }
+      const vw = video.videoWidth || 1280;
+      const vh = video.videoHeight || 960;
+      const scale = Math.max(canvas.width / vw, canvas.height / vh);
+      const sw = canvas.width / scale;
+      const sh = canvas.height / scale;
+      const sx = (vw - sw) / 2;
+      const sy = (vh - sh) / 2;
+      g.save();
+      g.translate(canvas.width, 0);
+      g.scale(-1, 1);
+      g.filter = VINTAGE_FILTER;
+      g.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      g.restore();
       frames.push(canvas.toDataURL('image/jpeg', 0.92));
-      if (coopRole === 'host') {
-        sendToPeer({ type: 'FRAME', index: frames.length - 1, data: frames[frames.length - 1] });
-      }
     } catch (_) { /* if the frame fails, the loop still finishes */ }
     flashScreen();
     playShutter();
   }
 
-  async function runBooth(startTime) {
+  async function runBooth() {
     if (state !== 'idle') return;
-    if (coopRole === 'guest' && !startTime) return;
-    if (coopRole && !(guestStream && conn && conn.open)) {
-      setCoopStatus('waiting for your friend to join before starting the booth.');
-      openCoop();
-      return;
-    }
     if (!stream) {
       const ok = await enableCamera();
       if (!ok || !stream) return;
-    }
-    // The host owns the countdown so both rooms shoot the same moment.
-    if (coopRole === 'host') {
-      startTime = Date.now() + 1200;
-      sendToPeer({ type: 'START', startTime });
     }
     ensureAudio();
     const myToken = ++runToken;
     state = 'shooting';
     frames = [];
-    coopRemoteFrames = [];
     startOverlay.classList.add('is-faded');
     result.classList.remove('show');
     centerCol.classList.remove('is-hidden');
     booth.classList.remove('is-hidden');
     developing.hidden = true;
     video.classList.remove('is-hidden');
-    if (startTime) {
-      const wait = startTime - Date.now();
-      if (wait > 80) await sleep(Math.min(wait, 5000));
-    }
 
     for (let i = 0; i < 4; i++) {
       if (myToken !== runToken) return;
@@ -1011,7 +748,6 @@
     state = 'developing';
     video.classList.add('is-hidden');
     developing.hidden = false;
-    if (coopRole === 'guest') await sleep(400);
     await sleep(2000);
     developing.hidden = true;
     if (myToken !== runToken) return;
@@ -1078,11 +814,8 @@
     const leftPct = ((R + PAD) / STRIP_W) * 100;
     const widthPct = (PHOTO_W / STRIP_W) * 100;
     const heightPct = (PHOTO_H / STRIP_H) * 100;
-    const output = coopRemoteFrames.length === 4 && coopRemoteFrames.every(Boolean)
-      ? coopRemoteFrames
-      : frames;
 
-    output.forEach((src, i) => {
+    frames.forEach((src, i) => {
       const img = document.createElement('img');
       img.src = src;
       img.alt = 'frame ' + (i + 1);
@@ -1211,11 +944,9 @@
     }
   }
 
-  function reset(broadcast = true) {
+  function reset() {
     runToken++;
     frames = [];
-    coopRemoteFrames = [];
-    if (broadcast && coopRole === 'host') sendToPeer({ type: 'RESET' });
     state = 'idle';
     result.classList.remove('show');
     centerCol.classList.remove('is-hidden');
@@ -1230,186 +961,6 @@
     startOverlay.classList.toggle('ready', Boolean(stream));
     startBtn.hidden = !stream;
     enableBtn.hidden = Boolean(stream);
-  }
-
-  function setCoopStatus(text) {
-    coopStatus.textContent = text;
-  }
-
-  function setCoopLive(active) {
-    viewfinder.classList.toggle('coop-active', Boolean(active));
-    coopBtn.classList.toggle('live', Boolean(active));
-    coopStop.hidden = !coopRole;
-    coopCreate.disabled = Boolean(coopRole);
-  }
-
-  function openCoop() {
-    coopModal.hidden = false;
-  }
-
-  function inviteUrl() {
-    const url = new URL(window.location.href);
-    url.search = '';
-    url.hash = '';
-    url.searchParams.set('room', coopRoom);
-    return url.toString();
-  }
-
-  function showInvite() {
-    coopInvite.hidden = false;
-    coopUrl.value = inviteUrl();
-    coopStop.hidden = false;
-  }
-
-  function sendToPeer(message) {
-    if (!conn || !conn.open) return false;
-    try {
-      conn.send(message);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function attachGuest(remote) {
-    guestStream = remote;
-    guestVideo.srcObject = remote;
-    void guestVideo.play().catch(() => {});
-    setCoopLive(true);
-    setCoopStatus('friend connected — both cameras are live.');
-    coopModal.hidden = true;
-    if (state === 'idle') {
-      setNote('co-op live · tap the viewfinder to shoot together');
-    }
-  }
-
-  function detachGuest() {
-    guestStream = null;
-    guestVideo.srcObject = null;
-    setCoopLive(false);
-  }
-
-  function handlePeerData(message) {
-    if (!message || typeof message.type !== 'string') return;
-    if (message.type === 'START' && coopRole === 'guest') {
-      void runBooth(message.startTime);
-    } else if (message.type === 'FRAME' && coopRole === 'guest') {
-      if (Number.isInteger(message.index) && typeof message.data === 'string') {
-        coopRemoteFrames[message.index] = message.data;
-      }
-    } else if (message.type === 'RESET' && coopRole === 'guest') {
-      reset(false);
-    } else if (message.type === 'BYE') {
-      leaveCoop(false);
-    } else if (message.type === 'HELLO' && coopRole === 'host') {
-      setCoopStatus('friend connected — both cameras are live.');
-    }
-  }
-
-  function wireConnection(connection) {
-    conn = connection;
-    connection.on('open', () => {
-      setCoopStatus('friend connected — both cameras are live.');
-    });
-    connection.on('data', handlePeerData);
-    connection.on('close', () => {
-      if (coopRole === 'host') {
-        setCoopStatus('friend left the room. the invite link still works.');
-        detachGuest();
-      }
-    });
-  }
-
-  async function createRoom() {
-    if (!window.Peer) {
-      setCoopStatus('co-op could not load. check your connection and try again.');
-      return;
-    }
-    if (!stream) {
-      const ok = await enableCamera();
-      if (!ok) return;
-    }
-    if (peer) {
-      try { peer.destroy(); } catch (_) { /* already gone */ }
-      peer = null;
-      conn = null;
-    }
-    detachGuest();
-    coopRole = 'host';
-    coopRoom = 'sideb-' + Math.random().toString(36).slice(2, 8);
-    coopCreate.disabled = true;
-    setCoopStatus('opening the room…');
-    const host = new Peer(coopRoom, { debug: 0 });
-    peer = host;
-    host.on('open', () => {
-      setCoopStatus('room open — waiting for your friend.');
-      showInvite();
-      setCoopLive(false);
-    });
-    host.on('connection', wireConnection);
-    host.on('call', (call) => {
-      call.answer(stream);
-      call.on('stream', attachGuest);
-    });
-    host.on('error', (error) => {
-      setCoopStatus('room error (' + error.type + '). try creating a new room.');
-      coopCreate.disabled = false;
-    });
-  }
-
-  async function joinRoom(room) {
-    if (!window.Peer || !room) return;
-    if (!stream) {
-      const ok = await enableCamera();
-      if (!ok) return;
-    }
-    if (peer) {
-      try { peer.destroy(); } catch (_) { /* already gone */ }
-      peer = null;
-      conn = null;
-    }
-    detachGuest();
-    coopRole = 'guest';
-    coopRoom = room;
-    coopCreate.disabled = true;
-    setCoopStatus('joining your friend’s room…');
-    const guest = new Peer({ debug: 0 });
-    peer = guest;
-    guest.on('open', () => {
-      const connection = guest.connect(room, { reliable: true });
-      wireConnection(connection);
-      const call = guest.call(room, stream);
-      if (call) call.on('stream', attachGuest);
-    });
-    guest.on('error', (error) => {
-      if (error.type === 'peer-unavailable') {
-        setCoopStatus('room not found. check the link, or ask your friend to create a new room.');
-      } else {
-        setCoopStatus('co-op error (' + error.type + '). try the link again.');
-      }
-      coopCreate.disabled = false;
-    });
-  }
-
-  function leaveCoop(clearUrl = true) {
-    sendToPeer({ type: 'BYE' });
-    if (peer) {
-      try { peer.destroy(); } catch (_) { /* already gone */ }
-    }
-    peer = null;
-    conn = null;
-    coopRole = null;
-    coopRoom = '';
-    detachGuest();
-    coopInvite.hidden = true;
-    coopStop.hidden = true;
-    coopCreate.disabled = false;
-    setCoopStatus('create a room, then send the link to your friend.');
-    if (clearUrl && new URLSearchParams(window.location.search).has('room')) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('room');
-      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-    }
   }
 
   // Wire the room up.
@@ -1427,38 +978,12 @@
     else void enableCamera();
   });
   saveBtn.addEventListener('click', () => void saveStrip());
-  retakeBtn.addEventListener('click', () => reset());
+  retakeBtn.addEventListener('click', reset);
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && state === 'result') reset();
   });
 
-  coopBtn.addEventListener('click', openCoop);
-  coopClose.addEventListener('click', () => { coopModal.hidden = true; });
-  coopCreate.addEventListener('click', () => void createRoom());
-  coopCopy.addEventListener('click', async () => {
-    const link = coopUrl.value;
-    try {
-      await navigator.clipboard.writeText(link);
-      coopCopy.textContent = 'copied';
-      window.setTimeout(() => { coopCopy.textContent = 'copy'; }, 1600);
-    } catch (_) {
-      coopUrl.select();
-      document.execCommand('copy');
-      coopCopy.textContent = 'copied';
-    }
-  });
-  coopStop.addEventListener('click', () => leaveCoop());
-  coopModal.addEventListener('click', (event) => {
-    if (event.target === coopModal) coopModal.hidden = true;
-  });
-  window.addEventListener('pagehide', () => sendToPeer({ type: 'BYE' }));
-
-  const roomParam = new URLSearchParams(window.location.search).get('room');
-  if (roomParam) openCoop();
-  const cameraReady = enableCamera();
-  if (roomParam) {
-    void cameraReady.then((ok) => { if (ok) void joinRoom(roomParam); });
-  }
+  void enableCamera();
 })();
 </script>
 </body>
