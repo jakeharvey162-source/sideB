@@ -114,6 +114,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const streamRef = useRef<MediaStream | null>(null)
   const remoteStreamRef = useRef<MediaStream | null>(null)
   const peerRef = useRef<PeerInstance | null>(null)
+  const reconnectRef = useRef<number | null>(null)
   const callRef = useRef<PeerCall | null>(null)
   const joined = useRef(false)
 
@@ -212,7 +213,9 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       const message =
         peerError.type === 'peer-unavailable'
           ? 'That room is closed. Ask for a fresh live link.'
-          : 'The live room hit a snag. Tap Reconnect to try again.'
+          : peerError.type === 'unavailable-id'
+            ? 'The room id is no longer available. Create a new room.'
+            : 'The live room hit a snag. Tap Reconnect to try again.'
       setError(message)
       setStatus('Live room connection failed.')
     })
@@ -362,7 +365,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       setReconnecting(false)
       const message =
         peerError.type === 'unavailable-id'
-          ? 'The old room is still closing. Tap Reconnect again in a moment.'
+          ? 'The room id is no longer available. Create a new room.'
           : 'The live room hit a snag. Tap Reconnect to try again.'
       setError(message)
       setStatus('Live room connection failed.')
@@ -392,6 +395,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       setError('Camera is not ready. Allow camera access, then try again.')
       return
     }
+    // Cancel any pending reconnect timeout to avoid races.
+    if (reconnectRef.current) window.clearTimeout(reconnectRef.current)
     setReconnecting(true)
     setError('')
     setStatus('Reconnecting…')
@@ -404,11 +409,20 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     peerRef.current = null
     joined.current = false
     // Give PeerJS a moment to release the old peer id before reclaiming it.
-    window.setTimeout(() => {
+    reconnectRef.current = window.setTimeout(() => {
       if (role === 'host') connectHost(room)
       else connectGuest(room)
     }, role === 'host' ? 300 : 0)
+    // Clean up the timeout on unmount / next reconnect attempt.
+    return () => window.clearTimeout(reconnectRef.current as number)
   }
+
+  // Ensure the timeout is cleared when the component unmounts.
+  useEffect(() => {
+    return () => {
+      if (reconnectRef.current) window.clearTimeout(reconnectRef.current as number)
+    }
+  }, [])
 
   const copyLink = async () => {
     if (!room) return
