@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Draft } from '../lib/draft'
+import { FILTER_OPTIONS, filterById } from '../../shared/filters'
 
 type PeerCall = {
   answer: (stream: MediaStream) => void
@@ -108,6 +109,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [flash, setFlash] = useState(false)
+  const [filter, setFilter] = useState(draft.filter ?? 'original')
+  const filterSpec = filterById(filter)
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -443,10 +446,12 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     canvas.height = 1200
     const g = canvas.getContext('2d')
     if (!g) return
+    g.filter = filterSpec.ctx
     g.fillStyle = '#0b0b0b'
     g.fillRect(0, 0, canvas.width, canvas.height)
     drawCover(g, local, 0, 0, 800, 1200)
     drawCover(g, remote, 800, 0, 800, 1200)
+    g.filter = 'none'
     g.fillStyle = 'rgba(255, 252, 245, 0.86)'
     g.fillRect(799, 0, 2, 1200)
     setFlash(true)
@@ -492,37 +497,66 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
 
       <div className="live-grid">
         <div className="live-stage">
-          <div className="live-feed local">
-            <video ref={localRef} autoPlay muted playsInline />
-            <span className="live-tag">You</span>
-          </div>
-          <div className="live-feed remote">
-            <video
-              ref={remoteRef}
-              autoPlay
-              muted
-              playsInline
-              onPlaying={() => setRemotePlaying(true)}
-              onClick={() => void remoteRef.current?.play().catch(() => undefined)}
-            />
-            {!remoteReady && (
-              <div className="live-waiting">
-                <span className="live-pulse" />
-                <p>{room ? 'Waiting for your person' : 'Your person will appear here'}</p>
-              </div>
-            )}
-            {remoteReady && !remotePlaying && (
-              <button
-                type="button"
-                className="live-play"
+          <div className="vf-frame live-blend">
+            <div className="live-feed local">
+              <video
+                ref={localRef}
+                className="vf-video"
+                style={{ filter: filterSpec.css }}
+                autoPlay
+                muted
+                playsInline
+              />
+              <span className="live-tag">You</span>
+            </div>
+            <div className="live-feed remote">
+              <video
+                ref={remoteRef}
+                className="vf-video"
+                style={{ filter: filterSpec.css }}
+                autoPlay
+                muted
+                playsInline
+                onPlaying={() => setRemotePlaying(true)}
                 onClick={() => void remoteRef.current?.play().catch(() => undefined)}
-              >
-                Tap to start the video
-              </button>
-            )}
-            <span className="live-tag">Them</span>
+              />
+              {!remoteReady && (
+                <div className="live-waiting">
+                  <span className="live-pulse" />
+                  <p>{room ? 'Waiting for your person' : 'Your person will appear here'}</p>
+                </div>
+              )}
+              {remoteReady && !remotePlaying && (
+                <button
+                  type="button"
+                  className="live-play"
+                  onClick={() => void remoteRef.current?.play().catch(() => undefined)}
+                >
+                  Tap to start the video
+                </button>
+              )}
+              <span className="live-tag">Them</span>
+            </div>
+            <span className="live-divider" aria-hidden="true" />
+            {flash && <div className="live-flash" aria-hidden="true" />}
           </div>
-          {flash && <div className="live-flash" aria-hidden="true" />}
+
+          {/* Live filter bar */}
+          <div className="filter-bar" role="group" aria-label="Live photobooth filter">
+            <span className="micro-label filter-bar-label">Look</span>
+            {FILTER_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={`filter-pill ${filter === option.id ? 'on' : ''}`}
+                onClick={() => setFilter(option.id)}
+                aria-pressed={filter === option.id}
+                title={option.note}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <aside className="live-panel">
