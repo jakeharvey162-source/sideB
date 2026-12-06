@@ -2305,7 +2305,7 @@ input {
 
   .live-grid {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     gap: 18px;
     align-items: stretch;
   }
