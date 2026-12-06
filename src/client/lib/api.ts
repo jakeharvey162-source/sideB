@@ -1,3 +1,11 @@
+import { handPickedTracks } from '../../shared/handpicked'
+import { trendingTracksWithFallback } from '../../shared/itunes'
+import {
+  artistPicks,
+  LANE_ORDER,
+  laneArtistNames,
+  laneTracks,
+} from '../../shared/lanes'
 import type { Booth, BoothDraft, Track } from '../../shared/types'
 
 export class ApiError extends Error {
@@ -18,7 +26,7 @@ export class ApiError extends Error {
  * still guarantees a stale edge entry for the bare path can never be
  * served to the app, even if an older one exists.
  */
-const MUSIC_BUST = new URLSearchParams({ v: '3' })
+const MUSIC_BUST = new URLSearchParams({ v: '4' })
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response
@@ -93,17 +101,27 @@ export function saveRightHalf(id: string, right: RightHalf) {
 }
 
 export async function trendingTracks(): Promise<Track[]> {
-  const { tracks } = await request<{ tracks: Track[] }>(
-    `/api/music/trending?${MUSIC_BUST}`,
-  )
-  return tracks ?? []
+  try {
+    const { tracks } = await request<{ tracks: Track[] }>(
+      `/api/music/trending?${MUSIC_BUST}`,
+    )
+    if (tracks?.length) return tracks
+  } catch {
+    /* bundled fallback below */
+  }
+  return trendingTracksWithFallback(30)
 }
 
 export async function curatedTracks(): Promise<Track[]> {
-  const { tracks } = await request<{ tracks: Track[] }>(
-    `/api/music/playlist?${MUSIC_BUST}`,
-  )
-  return tracks ?? []
+  try {
+    const { tracks } = await request<{ tracks: Track[] }>(
+      `/api/music/playlist?${MUSIC_BUST}`,
+    )
+    if (tracks?.length) return tracks
+  } catch {
+    /* bundled shelf below */
+  }
+  return handPickedTracks()
 }
 
 export async function searchTracks(term: string): Promise<Track[]> {
@@ -116,22 +134,44 @@ export async function searchTracks(term: string): Promise<Track[]> {
 
 export type LaneInfo = { artists: string[] }
 
+const bundledLanes = (): {
+  lanes: Record<string, LaneInfo>
+  tracks: Record<string, Track[]>
+} => ({
+  lanes: Object.fromEntries(
+    LANE_ORDER.map((lane) => [lane, { artists: laneArtistNames(lane) }]),
+  ),
+  tracks: Object.fromEntries(LANE_ORDER.map((lane) => [lane, laneTracks(lane)])),
+})
+
 export async function lanes(): Promise<{
   lanes: Record<string, LaneInfo>
   tracks: Record<string, Track[]>
 }> {
-  const body = await request<{
-    lanes: Record<string, LaneInfo>
-    tracks: Record<string, Track[]>
-  }>(`/api/music/lanes?${MUSIC_BUST}`)
-  return { lanes: body.lanes ?? {}, tracks: body.tracks ?? {} }
+  try {
+    const body = await request<{
+      lanes: Record<string, LaneInfo>
+      tracks: Record<string, Track[]>
+    }>(`/api/music/lanes?${MUSIC_BUST}`)
+    if (Object.keys(body.tracks ?? {}).length)
+      return { lanes: body.lanes ?? {}, tracks: body.tracks ?? {} }
+  } catch {
+    /* bundled lanes below */
+  }
+  return bundledLanes()
 }
 
 export async function artistLaneTracks(artist: string): Promise<Track[]> {
-  const { tracks } = await request<{ tracks: Track[] }>(
-    `/api/music/artist/${encodeURIComponent(artist)}`,
-  )
-  return tracks ?? []
+  try {
+    const query = new URLSearchParams({ artist })
+    const { tracks } = await request<{ tracks: Track[] }>(
+      `/api/music/artist?${query}`,
+    )
+    if (tracks?.length) return tracks
+  } catch {
+    /* bundled line-up below */
+  }
+  return artistPicks(artist)
 }
 
 export async function loadLyrics(track: Track): Promise<string> {

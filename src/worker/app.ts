@@ -2,14 +2,17 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { ensureSchema, readBooth } from './db'
 import {
-  CURATED_SONGS,
   fetchLyrics,
-  lookupTracks,
   searchTracksWithFallback,
   trendingTracksWithFallback,
 } from '../shared/itunes'
-import { laneArtistNames, laneTracks, artistPicks } from '../shared/lanes'
-import { toFallbackTracks } from '../shared/fallback-tracks'
+import { handPickedTracks } from '../shared/handpicked'
+import {
+  LANE_ORDER,
+  laneArtistNames,
+  laneTracks,
+  artistPicks,
+} from '../shared/lanes'
 import {
   ID_SHAPE,
   newSessionId,
@@ -87,38 +90,38 @@ export function createApp() {
     c.json({ error: BACK_ROOM }, 503)
 
   app.get('/api/music/trending', async (c) => {
-    const tracks = await trendingTracksWithFallback(12)
+    const tracks = await trendingTracksWithFallback(30)
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({ tracks })
   })
 
-  app.get('/api/music/playlist', async (c) => {
-    // Prefer a live lookup so artwork/previews stay current, but never let a
-    // transient iTunes/colo failure blank the shelf: fall back to the verified
-    // bundle for any track the live lookup could not return.
-    const live = await lookupTracks(CURATED_SONGS.map((song) => song.trackId))
-    const liveIds = new Set(live.map((track) => track.id))
-    const merged = new Map(live.map((track) => [track.id, track]))
-    for (const track of toFallbackTracks(CURATED_SONGS.map((song) => song.trackId)))
-      if (!liveIds.has(track.id)) merged.set(track.id, track)
+  app.get('/api/music/playlist', (c) => {
+    // The bundled verified shelf, so a slow or failed iTunes lookup can never
+    // blank the picker on preview or production.
     c.header('Cache-Control', MUSIC_CACHE)
-    return c.json({ tracks: Array.from(merged.values()) })
+    return c.json({ tracks: handPickedTracks() })
   })
-
-  const LANE_IDS = ['pop', 'afrobeats', 'hip-hop', 'indie', 'vintage'] as const
 
   app.get('/api/music/lanes', (c) => {
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({
       lanes: Object.fromEntries(
-        LANE_IDS.map((lane) => [lane, { artists: laneArtistNames(lane) }]),
+        LANE_ORDER.map((lane) => [lane, { artists: laneArtistNames(lane) }]),
       ),
-      tracks: Object.fromEntries(LANE_IDS.map((lane) => [lane, laneTracks(lane)])),
+      tracks: Object.fromEntries(
+        LANE_ORDER.map((lane) => [lane, laneTracks(lane)]),
+      ),
     })
   })
 
+  app.get('/api/music/artist', async (c) => {
+    const name = (c.req.query('artist') || '').trim().slice(0, 120)
+    const tracks = name ? await artistPicks(name) : []
+    c.header('Cache-Control', MUSIC_CACHE)
+    return c.json({ tracks })
+  })
   app.get('/api/music/artist/:name', async (c) => {
-    const name = c.req.param('name').replace(/\+/g, ' ')
+    const name = c.req.param('name').replace(/\+/g, ' ').slice(0, 120)
     const tracks = await artistPicks(name)
     c.header('Cache-Control', MUSIC_CACHE)
     return c.json({ tracks })

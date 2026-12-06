@@ -1,3 +1,4 @@
+import { ADDED_ARTIST_IDS, ADDED_ARTIST_LANES } from './catalog-additions'
 import { lookupTracks, searchTracks } from './itunes'
 import { SEARCH_CATALOG } from './search-catalog'
 import type { Track } from './types'
@@ -7,14 +8,24 @@ import type { Track } from './types'
  * name is resolved to real iTunes IDs (checked live before shipping), so a lane
  * or an artist line-up can never show a blank or fake card.
  */
-export type LaneId = 'pop' | 'afrobeats' | 'hip-hop' | 'indie' | 'vintage'
+export type LaneId = 'pop' | 'afrobeats' | 'hip-hop' | 'kpop' | 'latin' | 'indie' | 'vintage'
 
-export const LANE_ORDER: LaneId[] = ['pop', 'afrobeats', 'hip-hop', 'indie', 'vintage']
+export const LANE_ORDER: LaneId[] = [
+  'pop',
+  'afrobeats',
+  'hip-hop',
+  'kpop',
+  'latin',
+  'indie',
+  'vintage',
+]
 
 export const LANE_LABELS: Record<LaneId, string> = {
   pop: 'Pop',
   afrobeats: 'Afrobeats',
   'hip-hop': 'Hip-hop',
+  kpop: 'K-pop',
+  latin: 'Latin',
   indie: 'Indie',
   vintage: 'Vintage',
 }
@@ -24,7 +35,7 @@ export const LANE_LABELS: Record<LaneId, string> = {
  * 30-second preview. These are the artist line-ups; the picker still prefers a
  * live lookup so artwork/previews stay current.
  */
-export const ARTIST_TRACK_IDS: Record<string, number[]> = {
+const BASE_ARTIST_TRACK_IDS: Record<string, number[]> = {
   'Drake': [1406109863, 1440841730],
   'The Weeknd': [1499378607, 1505683980],
   'Ariana Grande': [1440843937, 1553953912],
@@ -89,9 +100,43 @@ export const ARTIST_TRACK_IDS: Record<string, number[]> = {
   'Fat Papi': [6785971649, 6773911198, 6785971652, 6780637837, 6785971653],
 }
 
+/** Merged with the verified additions (Don Toliver, Afrobeats, K-pop, Latin…). */
+export const ARTIST_TRACK_IDS: Record<string, number[]> = {
+  ...BASE_ARTIST_TRACK_IDS,
+  ...ADDED_ARTIST_IDS,
+}
+
 /** Lane each artist sits in. */
 const laneOfArtist = (artist: string): LaneId => {
   const name = artist.toLowerCase()
+  const added = ADDED_ARTIST_LANES[artist]
+  if (added) return added
+  if (
+    ['burna boy', 'oxlade', 'ruger', 'omah lay', 'kizz daniel', 'ckay',
+     'adekunle', 'tyla', 'uncle waffles'].some((key) => name.includes(key))
+  )
+    return 'afrobeats'
+  if (
+    ['jung kook', 'bts', 'blackpink', 'lisa', 'jennie', 'rosé', 'rose',
+     'newjeans', 'stray kids', 'twice', 'jimin', 'seventeen', 'aespa', 'ive',
+     'le sserafim'].some((key) => name.includes(key))
+  )
+    return 'kpop'
+  if (
+    ['bad bunny', 'peso pluma', 'karol g', 'shakira', 'j balvin', 'rosalía',
+     'rosalia', 'rauw alejandro', 'feid', 'maluma', 'ozuna', 'daddy yankee',
+     'myke towers', 'grupo frontera', 'fuerza regida', 'becky g'].some((key) =>
+      name.includes(key),
+    )
+  )
+    return 'latin'
+  if (
+    ['don toliver', 'a$ap', 'tyler, the creator', 'j. cole', 'future',
+     '21 savage', 'playboi carti', 'lil baby', 'gunna', 'metro boomin'].some(
+      (key) => name.includes(key),
+    )
+  )
+    return 'hip-hop'
   if (
     ['asake', 'davido', 'timi', 'fireboy', 'rema', 'ayra', 'tems', 'wizkid', 'fat papi'].some((key) =>
       name.includes(key),
@@ -105,7 +150,10 @@ const laneOfArtist = (artist: string): LaneId => {
     return 'hip-hop'
   if (
     ['doja', 'the weeknd', 'ariana grande', 'billie eilish', 'olivia rodrigo',
-     'sabrina carpenter', 'miley cyrus', 'dua lipa', 'sza'].some((key) => name.includes(key))
+     'sabrina carpenter', 'miley cyrus', 'dua lipa', 'sza', 'summer walker',
+     'brent faiyaz', 'steve lacy', 'chappell roan', 'gracie abrams',
+     'tate mcrae', 'benson boone', 'teddy swims', 'shaboozey', 'hozier',
+     'charli', 'lorde'].some((key) => name.includes(key))
   )
     return 'pop'
   if (

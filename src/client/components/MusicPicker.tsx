@@ -115,18 +115,29 @@ type Props = {
   onSelect: (track: Track) => void
 }
 
-type Lane = 'all' | 'pop' | 'afrobeats' | 'hip-hop' | 'indie' | 'vintage'
+type Lane = 'all' | 'pop' | 'afrobeats' | 'hip-hop' | 'kpop' | 'latin' | 'indie' | 'vintage'
 type ShelfMode = 'grid' | 'list'
 
 const LANE_LABEL: Record<string, string> = {
   pop: 'Pop',
   afrobeats: 'Afrobeats',
   'hip-hop': 'Hip-hop',
+  kpop: 'K-pop',
+  latin: 'Latin',
   indie: 'Indie',
   vintage: 'Vintage',
 }
 
-const LANES: Lane[] = ['all', 'pop', 'afrobeats', 'hip-hop', 'indie', 'vintage']
+const LANES: Lane[] = [
+  'all',
+  'pop',
+  'afrobeats',
+  'hip-hop',
+  'kpop',
+  'latin',
+  'indie',
+  'vintage',
+]
 
 export function MusicPicker({ track, onSelect }: Props) {
   const [handpicked, setHandpicked] = useState<Track[]>([])
@@ -183,29 +194,21 @@ export function MusicPicker({ track, onSelect }: Props) {
     }
   }, [])
 
-  // After handpicked loads, use it as results so songs show on first render
-  useEffect(() => {
-    if (handpicked.length > 0 && results === null) {
-      setResults(handpicked)
-    }
-  }, [handpicked])
-
   // Primary trending layer: fetch straight from iTunes on first render, so the
-  // shelf fills on Vercel even when the /api/music/* functions are unavailable.
+  // Trending tab fills on Vercel even when /api/music/* is unavailable. This
+  // only feeds the Trending tab; it never turns the shelf into search mode.
   useEffect(() => {
     let live = true
     fetchItunesTracks('top hits', 30)
       .then(async (tracks) => {
         if (!live) return
         if (tracks.length) {
-          setResults((current) => current ?? tracks)
+          setTrending(tracks)
           return
         }
         // Last resort: the bundled trending catalog (no network at all).
         const bundled = await trendingTracksWithFallback(30)
-        if (live && bundled.length) {
-          setResults((current) => current ?? bundled)
-        }
+        if (live && bundled.length) setTrending(bundled)
       })
       .catch(() => {})
     return () => {
@@ -305,7 +308,9 @@ export function MusicPicker({ track, onSelect }: Props) {
   }
 
   const isSearching = Boolean(results) || Boolean(artist)
-  const laneList = (id: Lane) => (id === 'all' ? handpicked : laneTracksMap[id] ?? [])
+  const allTracks = source === 'trending' ? trending : handpicked
+  const laneList = (id: Lane) =>
+    id === 'all' ? allTracks : laneTracksMap[id] ?? []
   const list = results ?? shelf
   const visibleList = isSearching ? list : laneList(tab)
 
@@ -329,7 +334,8 @@ export function MusicPicker({ track, onSelect }: Props) {
           : `${visibleList.length} handpicked`
         : 'Your most-used in this lane'
 
-  const lanesFor = (id: Lane) => (id === 'all' ? handpicked : laneTracksMap[id] ?? [])
+  const lanesFor = (id: Lane) =>
+    id === 'all' ? allTracks : laneTracksMap[id] ?? []
   const artistsFor = (id: Lane) => (id === 'all' ? [] : laneArtistsMap[id] ?? [])
 
   return (
@@ -339,7 +345,7 @@ export function MusicPicker({ track, onSelect }: Props) {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search a song or artist — Asake, Davido, Drake, Fat Papi…"
+          placeholder="Search a song or artist — Don Toliver, Asake, BTS, Bad Bunny…"
           maxLength={80}
           aria-label="Search for a song"
         />
@@ -430,7 +436,10 @@ export function MusicPicker({ track, onSelect }: Props) {
                 role="tab"
                 aria-selected={tab === id}
                 className={tab === id ? 'on' : ''}
-                onClick={() => setTab(id)}
+                onClick={() => {
+                  setTab(id)
+                  setVisibleCount(6)
+                }}
               >
                 {LANE_LABEL[id]}
               </button>
@@ -470,7 +479,10 @@ export function MusicPicker({ track, onSelect }: Props) {
                   role="tab"
                   aria-selected={isActive}
                   className={isActive ? 'on' : ''}
-                  onClick={() => setTab(laneId)}
+                  onClick={() => {
+                    setTab(laneId)
+                    setVisibleCount(6)
+                  }}
                 >
                   {LANE_LABEL[laneId]}
                 </button>
