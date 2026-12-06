@@ -1,5 +1,5 @@
-import type { VercelRequest, VercelResponse } from '../_types'
-import { handPickedTracks } from '../../src/shared/handpicked'
+import type { VercelRequest, VercelResponse } from '../_types.js'
+import { handPickedTracks } from '../../src/shared/handpicked.js'
 
 export default async function handler(
   req: VercelRequest,

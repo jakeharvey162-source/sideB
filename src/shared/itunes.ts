@@ -1,5 +1,5 @@
-import { MAX_LYRICS } from './session'
-import type { Track } from './types'
+import { MAX_LYRICS } from './session.js'
+import type { Track } from './types.js'
 
 const USER_AGENT = 'SideB/1.0 (photobooth for two cities)'
 
@@ -391,8 +391,8 @@ const toTrackRecord = (r: {
   syncedLyrics: '',
 })
 
-import { SEARCH_CATALOG } from './search-catalog'
-import { TRENDING_FALLBACK } from './trending-fallback'
+import { SEARCH_CATALOG } from './search-catalog.js'
+import { TRENDING_FALLBACK } from './trending-fallback.js'
 
 const toTrackFallback = (id: string, r: {
   t: string

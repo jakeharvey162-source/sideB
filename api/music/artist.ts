@@ -1,5 +1,5 @@
-import type { VercelRequest, VercelResponse } from '../_types'
-import { artistPicks } from '../../src/shared/lanes'
+import type { VercelRequest, VercelResponse } from '../_types.js'
+import { artistPicks } from '../../src/shared/lanes.js'
 
 const nameFromRequest = (req: VercelRequest): string => {
   const query = req.query.artist

@@ -7,7 +7,7 @@ import type {
   Mode,
   ThemeId,
   Track,
-} from './types'
+} from './types.js'
 
 export const MAX_IMAGE = 180_000
 // D1 keeps a single row well under 1 MB; eight frames plus JSON must fit.

@@ -1,5 +1,5 @@
-import type { VercelRequest, VercelResponse } from '../_types'
-import { LANE_ORDER, laneArtistNames, laneTracks } from '../../src/shared/lanes'
+import type { VercelRequest, VercelResponse } from '../_types.js'
+import { LANE_ORDER, laneArtistNames, laneTracks } from '../../src/shared/lanes.js'
 
 export default async function handler(
   req: VercelRequest,

@@ -1,6 +1,6 @@
-import { HAND_PICKED_IDS } from './catalog-additions'
-import { SEARCH_CATALOG } from './search-catalog'
-import type { Track } from './types'
+import { HAND_PICKED_IDS } from './catalog-additions.js'
+import { SEARCH_CATALOG } from './search-catalog.js'
+import type { Track } from './types.js'
 
 type CatalogEntry = (typeof SEARCH_CATALOG)[number]
 

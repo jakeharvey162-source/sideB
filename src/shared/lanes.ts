@@ -1,7 +1,7 @@
-import { ADDED_ARTIST_IDS, ADDED_ARTIST_LANES } from './catalog-additions'
-import { lookupTracks, searchTracks } from './itunes'
-import { SEARCH_CATALOG } from './search-catalog'
-import type { Track } from './types'
+import { ADDED_ARTIST_IDS, ADDED_ARTIST_LANES } from './catalog-additions.js'
+import { lookupTracks, searchTracks } from './itunes.js'
+import { SEARCH_CATALOG } from './search-catalog.js'
+import type { Track } from './types.js'
 
 /**
  * Lanes group the same songs the way a booth player sorts them. Every artist

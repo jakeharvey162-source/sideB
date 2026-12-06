@@ -2,8 +2,8 @@ import {
   compressToEncodedURIComponent,
   decompressFromEncodedURIComponent,
 } from 'lz-string'
-import { isBooth } from './session'
-import type { Booth } from './types'
+import { isBooth } from './session.js'
+import type { Booth } from './types.js'
 
 /** Keep the generated URL under a size messaging apps can carry. */
 export const WHATSAPP_SAFE_LENGTH = 60_000

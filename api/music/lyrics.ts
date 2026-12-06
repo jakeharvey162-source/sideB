@@ -1,5 +1,5 @@
-import type { VercelRequest, VercelResponse } from '../_types'
-import { fetchLyrics } from '../../src/shared/itunes'
+import type { VercelRequest, VercelResponse } from '../_types.js'
+import { fetchLyrics } from '../../src/shared/itunes.js'
 
 const param = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value ?? '').trim()

@@ -1,4 +1,4 @@
-import type { FilterId } from './types'
+import type { FilterId } from './types.js'
 
 /**
  * The live filter engine. One source of truth drives the CSS filter on the

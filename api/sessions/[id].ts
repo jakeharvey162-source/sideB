@@ -1,7 +1,7 @@
-import type { VercelRequest, VercelResponse } from '../_types'
-import { bodyOf, getSession, kv, sameOrigin, setSession } from '../_store'
-import { ID_SHAPE, readRightHalf } from '../../src/shared/session'
-import type { Booth } from '../../src/shared/types'
+import type { VercelRequest, VercelResponse } from '../_types.js'
+import { bodyOf, getSession, kv, sameOrigin, setSession } from '../_store.js'
+import { ID_SHAPE, readRightHalf } from '../../src/shared/session.js'
+import type { Booth } from '../../src/shared/types.js'
 
 export default async function handler(
   req: VercelRequest,

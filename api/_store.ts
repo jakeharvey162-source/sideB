@@ -1,6 +1,6 @@
-import type { Booth } from '../src/shared/types'
-import { SESSION_TTL_SECONDS } from '../src/shared/session'
-import type { VercelRequest } from './_types'
+import type { Booth } from '../src/shared/types.js'
+import { SESSION_TTL_SECONDS } from '../src/shared/session.js'
+import type { VercelRequest } from './_types.js'
 
 type Env = Record<string, string | undefined>
 

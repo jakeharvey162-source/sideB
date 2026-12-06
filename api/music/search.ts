@@ -1,5 +1,5 @@
-import type { VercelRequest, VercelResponse } from '../_types'
-import { searchTracksWithFallback } from '../../src/shared/itunes'
+import type { VercelRequest, VercelResponse } from '../_types.js'
+import { searchTracksWithFallback } from '../../src/shared/itunes.js'
 
 export default async function handler(
   req: VercelRequest,
