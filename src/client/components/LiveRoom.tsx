@@ -597,7 +597,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
             {flash && <div className="live-flash" aria-hidden="true" />}
           </div>
 
-          {/* Live filter bar */}
+          {/* Live filter bar — below the blended camera frame */}
           <div className="filter-bar" role="group" aria-label="Live photobooth filter">
             <span className="micro-label filter-bar-label">Look</span>
             {FILTER_OPTIONS.map((option) => (

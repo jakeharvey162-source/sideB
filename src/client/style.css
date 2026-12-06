@@ -2299,6 +2299,12 @@ input {
 }
 
 @media (max-width: 680px) {
+  .filter-bar {
+    flex-wrap: wrap;
+  }
+  .filter-bar.standalone {
+    display: none;
+  }
   .live-room {
     padding-top: 12px;
   }
@@ -4117,7 +4123,7 @@ input {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   margin-top: 10px;
   padding: 8px 10px;
   background: var(--card);
