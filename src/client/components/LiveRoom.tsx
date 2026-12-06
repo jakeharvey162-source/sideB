@@ -3,7 +3,11 @@ import type { Draft } from '../lib/draft'
 
 type PeerCall = {
   answer: (stream: MediaStream) => void
-  on: (event: 'stream', cb: (stream: MediaStream) => void) => void
+  on: {
+    (event: 'stream', cb: (stream: MediaStream) => void): void
+    (event: 'close', cb: () => void): void
+    (event: 'error', cb: () => void): void
+  }
   close: () => void
 }
 
@@ -12,6 +16,7 @@ type PeerInstance = {
     (event: 'open', cb: () => void): void
     (event: 'call', cb: (call: PeerCall) => void): void
     (event: 'error', cb: (error: { type?: string }) => void): void
+    (event: 'disconnected', cb: () => void): void
   }
   call: (id: string, stream: MediaStream) => PeerCall
   destroy: () => void
@@ -99,11 +104,15 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const [cameraReady, setCameraReady] = useState(false)
   const [remoteReady, setRemoteReady] = useState(false)
   const [remotePlaying, setRemotePlaying] = useState(false)
+  const [reconnecting, setReconnecting] = useState(false)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [copied, setCopied] = useState(false)
   const [flash, setFlash] = useState(false)
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const remoteStreamRef = useRef<MediaStream | null>(null)
   const peerRef = useRef<PeerInstance | null>(null)
   const callRef = useRef<PeerCall | null>(null)
   const joined = useRef(false)
@@ -115,6 +124,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     peerRef.current = null
     streamRef.current?.getTracks().forEach((track) => track.stop())
     streamRef.current = null
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
+    remoteStreamRef.current = null
     if (localRef.current) localRef.current.srcObject = null
     if (remoteRef.current) remoteRef.current.srcObject = null
   }
@@ -122,10 +133,18 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const attachRemote = (stream: MediaStream) => {
     const video = remoteRef.current
     if (!video) return
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
+    remoteStreamRef.current = stream
+    stream.getVideoTracks().forEach((track) => {
+      track.onended = () =>
+        remoteLost('The other camera stopped sending video. Tap Reconnect.')
+    })
     video.srcObject = stream
     video.muted = true
     setRemoteReady(true)
     setRemotePlaying(false)
+    setReconnecting(false)
+    setError('')
     setStatus('Connected — you are both live.')
     // Mobile Safari can refuse to start a remote video until it is muted or a
     // user taps it. Try immediately, then expose a tap-to-play overlay.
@@ -136,32 +155,77 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     video.addEventListener('loadedmetadata', start, { once: true })
   }
 
-  const joinRoom = (id: string) => {
-    if (joined.current || !streamRef.current) return
+  const remoteLost = (message: string) => {
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
+    remoteStreamRef.current = null
+    if (remoteRef.current) remoteRef.current.srcObject = null
+    setRemoteReady(false)
+    setRemotePlaying(false)
+    setReconnecting(false)
+    setError(message)
+    setStatus('Media connection lost.')
+  }
+
+  const watchCall = (call: PeerCall) => {
+    callRef.current = call
+    call.on('stream', attachRemote)
+    call.on('close', () => {
+      if (callRef.current !== call) return
+      callRef.current = null
+      remoteLost('The other camera disconnected. Tap Reconnect.')
+    })
+    call.on('error', () => {
+      if (callRef.current !== call) return
+      callRef.current = null
+      remoteLost('The camera connection dropped. Tap Reconnect.')
+    })
+  }
+
+  const connectGuest = (id: string) => {
+    if (!streamRef.current) {
+      setError('The camera is not ready yet.')
+      return
+    }
     const Ctor = window.Peer
     if (!Ctor) {
-      setStatus('Live rooms could not load. Check your connection and try again.')
+      setError('Live rooms could not load. Check your connection and try again.')
+      setStatus('Live rooms could not load.')
       return
     }
     joined.current = true
     setRole('guest')
     setRoom(id)
     setStatus('Joining the room…')
+    setError('')
+    setRemoteReady(false)
+    setRemotePlaying(false)
+    setAttempt((value) => value + 1)
     const peer = new Ctor(undefined, peerOptions)
     peerRef.current = peer
     peer.on('open', () => {
-      if (!streamRef.current) return
-      const call = peer.call(id, streamRef.current)
-      callRef.current = call
-      call.on('stream', attachRemote)
+      if (peerRef.current !== peer || !streamRef.current) return
+      watchCall(peer.call(id, streamRef.current))
     })
-    peer.on('error', (error) => {
-      if (error.type === 'peer-unavailable') {
-        setStatus('That room is closed. Ask for a fresh live link.')
-      } else {
-        setStatus('The live room hit a snag. Try a new room.')
-      }
+    peer.on('error', (peerError) => {
+      if (peerRef.current !== peer) return
+      setReconnecting(false)
+      const message =
+        peerError.type === 'peer-unavailable'
+          ? 'That room is closed. Ask for a fresh live link.'
+          : 'The live room hit a snag. Tap Reconnect to try again.'
+      setError(message)
+      setStatus('Live room connection failed.')
     })
+    peer.on('disconnected', () => {
+      if (peerRef.current !== peer || !callRef.current) return
+      setError('Lost the room signal. Tap Reconnect.')
+      setStatus('Signalling connection lost.')
+    })
+  }
+
+  const joinRoom = (id: string) => {
+    if (joined.current || !streamRef.current) return
+    connectGuest(id)
   }
 
   const startCamera = async () => {
@@ -203,38 +267,147 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const createRoom = () => {
+  useEffect(() => {
+    if (!remoteReady) return
+    const video = remoteRef.current as
+      | (HTMLVideoElement & { webkitDecodedFrameCount?: number })
+      | null
+    if (!video) return
+    const frameCount = () => {
+      const quality = video.getVideoPlaybackQuality?.()
+      const decoded = video.webkitDecodedFrameCount ?? 0
+      return Math.max(quality?.totalVideoFrames ?? 0, decoded)
+    }
+    const supported =
+      typeof video.getVideoPlaybackQuality === 'function' ||
+      typeof video.webkitDecodedFrameCount === 'number'
+    if (!supported) return
+    let lastFrames = frameCount()
+    let lastMoved = Date.now()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        lastFrames = frameCount()
+        lastMoved = Date.now()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    // A live MediaStream can keep advancing currentTime after frames stop, so
+    // watch the decoded/painted frame count instead.
+    const timer = window.setInterval(() => {
+      if (video.paused || document.visibilityState !== 'visible') {
+        lastFrames = frameCount()
+        lastMoved = Date.now()
+        return
+      }
+      const frames = frameCount()
+      if (frames !== lastFrames) {
+        lastFrames = frames
+        lastMoved = Date.now()
+        return
+      }
+      if (Date.now() - lastMoved > 7000) {
+        remoteLost('The other camera froze. Tap Reconnect to try again.')
+      }
+    }, 1000)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remoteReady])
+
+  useEffect(() => {
+    if (!room || remoteReady || error) return
+    const timer = window.setTimeout(
+      () => {
+        setError(
+          role === 'host'
+            ? 'No camera connection yet. Ask them to tap Reconnect, or copy the link again.'
+            : 'Could not connect the cameras. Tap Reconnect below.',
+        )
+        setStatus('Media connection timed out.')
+      },
+      role === 'host' ? 25000 : 15000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [room, remoteReady, role, attempt, error])
+
+  const connectHost = (id: string) => {
     const Ctor = window.Peer
     if (!Ctor) {
-      setStatus('Live rooms could not load. Check your connection and try again.')
+      setError('Live rooms could not load. Check your connection and try again.')
+      setStatus('Live rooms could not load.')
       return
     }
-    if (!streamRef.current) {
-      setStatus('The camera is not ready yet.')
-      return
-    }
-    const id = `sideb-live-${Math.random().toString(36).slice(2, 8)}`
     const peer = new Ctor(id, peerOptions)
     peerRef.current = peer
     setRole('host')
     setRoom(id)
     setStatus('Room open — waiting for your person.')
+    setError('')
+    setRemoteReady(false)
+    setRemotePlaying(false)
+    setAttempt((value) => value + 1)
     peer.on('open', () => {
+      if (peerRef.current !== peer) return
       setStatus('Room open — send the link.')
     })
     peer.on('call', (call) => {
-      if (!streamRef.current) return
+      if (peerRef.current !== peer || !streamRef.current) return
       call.answer(streamRef.current)
-      callRef.current = call
-      call.on('stream', attachRemote)
+      watchCall(call)
     })
-    peer.on('error', (error) => {
-      setStatus(
-        error.type === 'unavailable-id'
-          ? 'That room name was taken. Create another.'
-          : 'The live room hit a snag. Try again.',
-      )
+    peer.on('error', (peerError) => {
+      if (peerRef.current !== peer) return
+      setReconnecting(false)
+      const message =
+        peerError.type === 'unavailable-id'
+          ? 'The old room is still closing. Tap Reconnect again in a moment.'
+          : 'The live room hit a snag. Tap Reconnect to try again.'
+      setError(message)
+      setStatus('Live room connection failed.')
     })
+    peer.on('disconnected', () => {
+      if (peerRef.current !== peer) return
+      setError('Lost the room signal. Tap Reconnect.')
+      setStatus('Signalling connection lost.')
+    })
+  }
+
+  const createRoom = () => {
+    if (!streamRef.current) {
+      setStatus('The camera is not ready yet.')
+      return
+    }
+    if (peerRef.current) {
+      peerRef.current.destroy()
+      peerRef.current = null
+    }
+    const id = `sideb-live-${Math.random().toString(36).slice(2, 8)}`
+    connectHost(id)
+  }
+
+  const reconnect = () => {
+    if (!room || !streamRef.current || !cameraReady) {
+      setError('Camera is not ready. Allow camera access, then try again.')
+      return
+    }
+    setReconnecting(true)
+    setError('')
+    setStatus('Reconnecting…')
+    setRemoteReady(false)
+    setRemotePlaying(false)
+    if (remoteRef.current) remoteRef.current.srcObject = null
+    callRef.current?.close()
+    callRef.current = null
+    peerRef.current?.destroy()
+    peerRef.current = null
+    joined.current = false
+    // Give PeerJS a moment to release the old peer id before reclaiming it.
+    window.setTimeout(() => {
+      if (role === 'host') connectHost(room)
+      else connectGuest(room)
+    }, role === 'host' ? 300 : 0)
   }
 
   const copyLink = async () => {
@@ -393,6 +566,23 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
             <span className={remoteReady ? 'live-dot' : 'live-pulse'} />
             {status}
           </p>
+
+          {error && (
+            <p className="live-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {room && error && (
+            <button
+              type="button"
+              className="cta large outline"
+              onClick={reconnect}
+              disabled={reconnecting || !cameraReady}
+            >
+              {reconnecting ? 'Reconnecting…' : 'Reconnect'}
+            </button>
+          )}
 
           <button
             type="button"

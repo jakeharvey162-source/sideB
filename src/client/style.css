@@ -2254,6 +2254,18 @@ input {
   padding-inline: 14px;
 }
 
+.live-error {
+  margin: 0;
+  padding: 10px 11px;
+  color: #7f2c20;
+  background: rgba(168, 68, 49, 0.1);
+  border-left: 2px solid #a84431;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+}
+
 .live-status {
   display: flex;
   align-items: center;
