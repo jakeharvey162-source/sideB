@@ -2295,15 +2295,22 @@ input {
     display: flex;
     flex-direction: column;
     gap: 18px;
+    align-items: stretch;
   }
 
   .live-panel {
     order: -1;
+    width: 100%;
     max-width: none;
   }
 
-  .live-panel h2 {
-    font-size: 34px;
+  .live-stage {
+    width: 100%;
+  }
+
+  .live-panel h2,
+  .live-panel .live-copy {
+    display: none;
   }
 
   .live-stage {

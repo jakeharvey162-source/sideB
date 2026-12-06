@@ -21,6 +21,7 @@ type Props = {
   onToggleDemo: () => void
   videoRef: RefObject<HTMLVideoElement | null>
   permission: 'pending' | 'ready' | 'denied' | 'unsupported'
+  ready: boolean
 }
 
 const DEMO_PORTRAITS = [
@@ -59,6 +60,7 @@ export function CdAlbumCase({
   onToggleDemo,
   videoRef,
   permission,
+  ready,
 }: Props) {
   const filterSpec = filterById(filter)
   const grainOn = showGrain && filterSpec.grain
@@ -199,7 +201,12 @@ export function CdAlbumCase({
               Stop
             </button>
           ) : (
-            <button type="button" className="cta large" onClick={onShoot}>
+            <button
+              type="button"
+              className="cta large"
+              onClick={onShoot}
+              disabled={!ready}
+            >
               Start the case
             </button>
           )}

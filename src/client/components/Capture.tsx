@@ -392,6 +392,7 @@ export function Capture({
                   onToggleDemo={() => setDemo((d) => !d)}
                   videoRef={videoRef}
                   permission={permission}
+                  ready={canShoot}
                 />
               ) : (
               <div className={`vf-frame ${phase === 'shooting' ? 'is-shooting' : ''}`}>
