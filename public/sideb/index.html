@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>sideb — the sideb tapes</title>
+<style>
+  :root {
+    --paper: #fffdf7;
+    --ink: #2c2620;
+    --muted: rgba(255, 245, 235, 0.78);
+    --serif: Georgia, 'Times New Roman', Times, serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    color: #fff;
+    font-family: var(--serif);
+    background-color: #4a0a12;
+    user-select: none;
+  }
+
+  /* Deep crimson pleated velvet curtain */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: -4%;
+    z-index: -3;
+    background:
+      repeating-linear-gradient(
+        90deg,
+        #2c0409 0 10px,
+        #3a060d 10px 26px,
+        #5d0d18 26px 40px,
+        #7a1220 40px 48px,
+        #560c16 48px 62px,
+        #36050b 62px 76px
+      );
+    filter: saturate(0.95) contrast(1.02);
+    box-shadow: inset 0 0 180px rgba(0, 0, 0, 0.65);
+  }
+
+  /* Stage light + vignette over the velvet */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(0,0,0,0.62), rgba(0,0,0,0) 24%, rgba(0,0,0,0) 68%, rgba(0,0,0,0.68)),
+      radial-gradient(ellipse 60% 42% at 50% 40%, rgba(255, 196, 168, 0.12), rgba(0,0,0,0) 62%),
+      radial-gradient(ellipse 78% 80% at 50% 50%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.58) 100%);
+  }
+
+  [hidden] { display: none !important; }
+  .is-hidden { display: none !important; }
+
+  /* Top navigation */
+  .nav {
+    position: fixed;
+    top: 24px;
+    left: 30px;
+    z-index: 60;
+    display: flex;
+    gap: 22px;
+  }
+  .nav a {
+    color: var(--muted);
+    text-decoration: none;
+    font: 12px/1 var(--mono);
+    letter-spacing: 0.22em;
+    transition: color 160ms ease;
+  }
+  .nav a:hover { color: #fff; }
+
+  .brandline {
+    position: fixed;
+    bottom: 20px;
+    left: 30px;
+    z-index: 60;
+    color: rgba(255, 240, 230, 0.5);
+    font: 10px/1.6 var(--mono);
+    letter-spacing: 0.28em;
+    text-transform: lowercase;
+  }
+
+  /* Stage */
+  .stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+  }
+  .center-col {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+  }
+
+  /* Polaroid card */
+  .booth {
+    position: relative;
+    z-index: 2;
+    width: min(382px, 76vw);
+    padding: 16px 16px 48px;
+    background: var(--paper);
+    box-shadow:
+      0 34px 70px rgba(0, 0, 0, 0.6),
+      0 2px 0 rgba(255, 255, 255, 0.75) inset;
+    transform: rotate(-1.4deg);
+    transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .booth:hover { transform: rotate(-0.6deg) translateY(-2px); }
+
+  .viewfinder {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background: #111;
+    cursor: pointer;
+  }
+  .viewfinder video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    filter: sepia(0.25) contrast(1.05) brightness(1.02) saturate(0.85);
+    transition: opacity 240ms ease;
+  }
+  .viewfinder video.is-hidden { display: block !important; opacity: 0; }
+
+  .booth-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    text-align: center;
+    color: rgba(40, 36, 30, 0.42);
+    font: 10px/1 var(--mono);
+    letter-spacing: 0.24em;
+    text-transform: lowercase;
+  }
+
+  /* Start / camera overlay */
+  .start-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: grid;
+    place-items: center;
+    gap: 12px;
+    padding: 18px;
+    text-align: center;
+    background: radial-gradient(ellipse at 50% 50%, rgba(10, 4, 6, 0.12), rgba(10, 4, 6, 0.4));
+    transition: opacity 260ms ease;
+  }
+  .start-overlay.is-faded { opacity: 0; pointer-events: none; }
+
+  .start-btn {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.88);
+    background: rgba(12, 8, 10, 0.22);
+    color: #fff;
+    font: 12px/1 var(--mono);
+    letter-spacing: 0.2em;
+    cursor: pointer;
+    backdrop-filter: blur(2px);
+    transition: transform 180ms ease, background 180ms ease;
+  }
+  .start-btn:hover { transform: scale(1.05); background: rgba(12, 8, 10, 0.4); }
+
+  .enable-btn {
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    padding: 11px 18px;
+    font: 11px/1 var(--mono);
+    letter-spacing: 0.18em;
+    text-transform: lowercase;
+    cursor: pointer;
+  }
+  .enable-btn:hover { background: rgba(0, 0, 0, 0.55); }
+
+  .overlay-note {
+    margin: 0;
+    max-width: 24ch;
+    color: rgba(255, 255, 255, 0.72);
+    font: 10px/1.7 var(--mono);
+    letter-spacing: 0.08em;
+  }
+
+  /* Countdown */
+  .countdown {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    font-family: var(--serif);
+    font-size: 104px;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 0 6px 26px rgba(0, 0, 0, 0.65), 0 0 2px rgba(0, 0, 0, 0.7);
+  }
+  .countdown.pop { animation: count-pop 900ms cubic-bezier(0.22, 1, 0.36, 1); }
+  @keyframes count-pop {
+    0% { transform: scale(0.72); opacity: 0; }
+    22% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(1.06); opacity: 0.92; }
+  }
+
+  /* Developing state */
+  .developing {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    background: #070607;
+    color: rgba(255, 248, 238, 0.88);
+    font: 12px/1 var(--mono);
+    letter-spacing: 0.32em;
+    text-transform: lowercase;
+  }
+  .developing span { animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 1; }
+  }
+
+  /* Caption line below the polaroid */
+  .lyric {
+    margin: 0;
+    max-width: 36ch;
+    min-height: 2.6em;
+    text-align: center;
+    color: rgba(255, 247, 238, 0.9);
+    font: 13px/1.6 var(--mono);
+    letter-spacing: 0.14em;
+    text-transform: lowercase;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+  }
+  .lyric.tick { animation: lyric-in 520ms cubic-bezier(0.22, 1, 0.36, 1); }
+  @keyframes lyric-in {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Peeking CD */
+  .cd {
+    position: absolute;
+    top: 50%;
+    left: calc(50% + 112px);
+    width: 420px;
+    height: 420px;
+    margin-top: -210px;
+    border-radius: 50%;
+    z-index: 1;
+    background:
+      radial-gradient(circle at 50% 50%,
+        #161616 0 24px,
+        #0c0c0c 24px 30px,
+        rgba(255, 255, 255, 0.55) 30px 33px,
+        rgba(190, 196, 200, 0.65) 33px 36px,
+        rgba(255, 255, 255, 0) 36px 37px),
+      conic-gradient(from 8deg,
+        #c9ccd0, #f6f7f8, #a7adb2, #ffffff, #b9bec2, #eef0f1,
+        #9aa1a6, #fbfcfc, #c4c8cb, #ffffff, #a9b0b5, #e9ebec,
+        #c9ccd0);
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.55),
+      inset 0 0 40px rgba(0, 0, 0, 0.22),
+      inset 0 0 4px rgba(255, 255, 255, 0.8);
+    animation: spin 28s linear infinite;
+    animation-play-state: paused;
+  }
+  .cd.spin { animation-play-state: running; }
+
+  .cd::before {
+    content: '';
+    position: absolute;
+    inset: 4%;
+    border-radius: 50%;
+    background: conic-gradient(from 200deg,
+      rgba(255, 120, 160, 0.18),
+      rgba(120, 220, 255, 0.18),
+      rgba(190, 255, 140, 0.14),
+      rgba(255, 230, 130, 0.18),
+      rgba(200, 140, 255, 0.16),
+      rgba(255, 120, 160, 0.18));
+    mix-blend-mode: screen;
+    opacity: 0.75;
+  }
+  .cd::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse 40% 18% at 34% 26%, rgba(255,255,255,0.6), transparent 70%),
+      radial-gradient(ellipse 34% 12% at 66% 72%, rgba(255,255,255,0.4), transparent 70%);
+    opacity: 0.55;
+  }
+
+  .cd-label {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .cd-text {
+    fill: rgba(72, 70, 68, 0.82);
+    font: 12px var(--mono);
+    letter-spacing: 3.2px;
+  }
+  .cd-text.small { fill: rgba(96, 92, 88, 0.7); font-size: 9px; letter-spacing: 2.6px; }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Flash */
+  .flash {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: #ffffff;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .flash.flashing { animation: flash-out 400ms ease-out; }
+  @keyframes flash-out {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* Result */
+  .result {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 46px;
+    padding: 24px;
+  }
+  .result.show { display: flex; }
+
+  .strip {
+    position: relative;
+    height: min(78vh, 860px);
+    aspect-ratio: 764 / 3322;
+    filter: drop-shadow(0 26px 50px rgba(0, 0, 0, 0.55));
+    animation: strip-in 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes strip-in {
+    from { opacity: 0; transform: translateY(18px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .strip-lace { position: absolute; inset: 0; z-index: 0; }
+  .strip-lace svg { display: block; width: 100%; height: 100%; }
+  .strip-images { position: absolute; inset: 0; z-index: 1; }
+  .strip-images img {
+    position: absolute;
+    display: block;
+    object-fit: cover;
+    border-radius: 2px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  }
+  .strip-stamp {
+    position: absolute;
+    z-index: 2;
+    text-align: center;
+    color: rgba(52, 48, 42, 0.72);
+    font: 500 10px/1 var(--mono);
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .result-panel {
+    width: 306px;
+    padding: 26px 26px 24px;
+    background: rgba(14, 10, 12, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .panel-kicker {
+    margin: 0 0 10px;
+    color: rgba(255, 220, 205, 0.6);
+    font: 10px/1 var(--mono);
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+  }
+  .result-panel h2 {
+    margin: 0 0 12px;
+    font: 400 30px/1.08 var(--serif);
+    color: #fff8ef;
+  }
+  .result-panel h2 em { color: #f0b7a2; font-style: italic; }
+  .result-panel p.panel-copy {
+    margin: 0 0 22px;
+    color: rgba(255, 246, 238, 0.7);
+    font: 11px/1.8 var(--mono);
+    letter-spacing: 0.05em;
+  }
+  .panel-actions { display: flex; flex-direction: column; gap: 10px; }
+  .panel-actions button {
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    background: #f6efe4;
+    color: #241c17;
+    padding: 13px 16px;
+    font: 11px/1 var(--mono);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: transform 160ms ease, background 160ms ease;
+  }
+  .panel-actions button:hover { transform: translateY(-1px); background: #fffaf0; }
+  .panel-actions button:disabled { opacity: 0.6; cursor: progress; }
+  .panel-actions button.ghost {
+    background: transparent;
+    color: rgba(255, 246, 238, 0.82);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .panel-actions button.ghost:hover { background: rgba(255, 255, 255, 0.06); }
+
+  @media (max-width: 980px) {
+    .cd { width: 330px; height: 330px; margin-top: -165px; left: calc(50% + 84px); }
+  }
+  @media (max-width: 760px) {
+    .result { flex-direction: column; gap: 20px; }
+    .strip { height: 50vh; }
+    .result-panel { width: min(340px, 88vw); }
+    .cd { display: none; }
+    .brandline { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cd, .flash.flashing, .strip, .lyric.tick, .countdown.pop { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Primary">
+  <a href="#home">home</a>
+  <a href="#about">about</a>
+  <a href="#contact">contact</a>
+</nav>
+
+<main class="stage" id="home">
+  <div class="center-col" id="center-col">
+    <div class="booth" id="booth">
+      <div class="viewfinder" id="viewfinder">
+        <video id="video" playsinline autoplay muted></video>
+
+        <div class="start-overlay" id="start-overlay">
+          <button type="button" class="start-btn" id="start-btn" hidden>start</button>
+          <button type="button" class="enable-btn" id="enable-btn" hidden>enable camera</button>
+          <p class="overlay-note" id="overlay-note">waking the camera…</p>
+        </div>
+
+        <div class="countdown" id="countdown" hidden></div>
+        <div class="developing" id="developing" hidden><span>developing...</span></div>
+      </div>
+      <span class="booth-caption">sideb photobooth</span>
+    </div>
+
+    <p class="lyric" id="lyric">tap the viewfinder to begin</p>
+  </div>
+
+  <!-- Peeking holographic CD -->
+  <div class="cd" id="cd" aria-hidden="true">
+    <svg class="cd-label" viewBox="0 0 420 420">
+      <defs>
+        <path id="arc-top" d="M 210 210 m -150 0 a 150 150 0 1 1 300 0"></path>
+        <path id="arc-bottom" d="M 210 210 m -112 0 a 112 112 0 1 0 224 0"></path>
+      </defs>
+      <text class="cd-text">
+        <textPath href="#arc-top" startOffset="50%" text-anchor="middle">SIDEB PHOTOBOOTH</textPath>
+      </text>
+      <text class="cd-text small">
+        <textPath href="#arc-bottom" startOffset="50%" text-anchor="middle">THE SIDEB TAPES</textPath>
+      </text>
+    </svg>
+  </div>
+
+  <section class="result" id="result" aria-label="Your photo strip">
+    <div class="strip" id="strip">
+      <div class="strip-lace" id="strip-lace"></div>
+      <div class="strip-images" id="strip-images"></div>
+      <span class="strip-stamp" id="strip-stamp">sideb photobooth</span>
+    </div>
+    <aside class="result-panel">
+      <p class="panel-kicker">the sideb tapes</p>
+      <h2>your strip is <em>developed</em>.</h2>
+      <p class="panel-copy">four frames, printed on lace and graded warm. save the png, or slip back into the booth for another take.</p>
+      <div class="panel-actions">
+        <button type="button" id="save-strip">save this strip</button>
+        <button type="button" class="ghost" id="retake">close / take again</button>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<div class="flash" id="flash" aria-hidden="true"></div>
+<div class="brandline">sideb — the sideb tapes</div>
+
+<noscript><p style="position:fixed;bottom:20px;right:30px;font:12px monospace;color:#fff">This photobooth needs JavaScript and camera access.</p></noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  const LYRICS = [
+    'every single night',
+    'i pray that my girls r sittin tight',
+    'moulin rouge, my corset is so tight',
+    'i feel like nicole',
+  ];
+
+  // Export geometry: 4 stacked 4:5 frames inside a scalloped lace paper.
+  const PHOTO_W = 600;
+  const PHOTO_H = 750;
+  const GAP = 24;
+  const PAD = 48;
+  const STAMP_H = 110;
+  const R = 22;
+  const STRIP_W = R * 2 + PAD * 2 + PHOTO_W; // 764
+  const STRIP_H = R * 2 + PAD * 2 + PHOTO_H * 4 + GAP * 3 + STAMP_H; // 3322
+  const FRAME_W = 720;
+  const FRAME_H = 900;
+  const VINTAGE_FILTER =
+    'sepia(0.25) contrast(1.05) brightness(1.02) saturate(0.85)';
+
+  const $ = (id) => document.getElementById(id);
+  const video = $('video');
+  const viewfinder = $('viewfinder');
+  const startOverlay = $('start-overlay');
+  const startBtn = $('start-btn');
+  const enableBtn = $('enable-btn');
+  const overlayNote = $('overlay-note');
+  const countdown = $('countdown');
+  const lyric = $('lyric');
+  const flash = $('flash');
+  const developing = $('developing');
+  const booth = $('booth');
+  const centerCol = $('center-col');
+  const result = $('result');
+  const stripLace = $('strip-lace');
+  const stripImages = $('strip-images');
+  const stripStamp = $('strip-stamp');
+  const cd = $('cd');
+  const saveBtn = $('save-strip');
+  const retakeBtn = $('retake');
+
+  let stream = null;
+  let state = 'idle'; // idle | shooting | developing | result
+  let frames = [];
+  let audioCtx = null;
+  let runToken = 0;
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const setNote = (text) => { if (overlayNote) overlayNote.textContent = text; };
+
+  async function enableCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      startOverlay.classList.add('error');
+      enableBtn.hidden = false;
+      startBtn.hidden = true;
+      setNote('this browser has no camera — try chrome or safari');
+      return false;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: 'user',
+          width: { ideal: 1280 },
+          height: { ideal: 960 },
+        },
+        audio: false,
+      });
+      video.srcObject = stream;
+      try { await video.play(); } catch (_) { /* autoplay fallback below */ }
+      startOverlay.classList.add('ready');
+      enableBtn.hidden = true;
+      startBtn.hidden = false;
+      cd.classList.add('spin');
+      setNote('tap the viewfinder to shoot four frames');
+      return true;
+    } catch (_) {
+      startOverlay.classList.add('error');
+      enableBtn.hidden = false;
+      startBtn.hidden = true;
+      cd.classList.remove('spin');
+      setNote('camera blocked — allow access, then tap enable camera');
+      return false;
+    }
+  }
+
+  function ensureAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') void audioCtx.resume();
+    } catch (_) { /* audio is optional */ }
+  }
+
+  function playShutter() {
+    if (!audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+
+      const length = Math.floor(audioCtx.sampleRate * 0.09);
+      const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3);
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+      const band = audioCtx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 2200;
+      band.Q.value = 0.8;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.5, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      noise.connect(band).connect(gain).connect(audioCtx.destination);
+      noise.start(now);
+
+      const click = audioCtx.createOscillator();
+      click.type = 'square';
+      click.frequency.setValueAtTime(1800, now);
+      click.frequency.exponentialRampToValueAtTime(400, now + 0.03);
+      const clickGain = audioCtx.createGain();
+      clickGain.gain.setValueAtTime(0.16, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      click.connect(clickGain).connect(audioCtx.destination);
+      click.start(now);
+      click.stop(now + 0.05);
+    } catch (_) { /* keep shooting even if audio fails */ }
+  }
+
+  function flashScreen() {
+    flash.classList.remove('flashing');
+    void flash.offsetWidth;
+    flash.classList.add('flashing');
+    window.setTimeout(() => flash.classList.remove('flashing'), 450);
+  }
+
+  async function countdownToShoot(myToken) {
+    countdown.hidden = false;
+    for (const n of [3, 2, 1]) {
+      if (myToken !== runToken) return false;
+      countdown.textContent = String(n);
+      countdown.classList.remove('pop');
+      void countdown.offsetWidth;
+      countdown.classList.add('pop');
+      await sleep(900);
+    }
+    countdown.hidden = true;
+    return myToken === runToken;
+  }
+
+  function captureShot() {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = FRAME_W;
+      canvas.height = FRAME_H;
+      const g = canvas.getContext('2d');
+      const vw = video.videoWidth || 1280;
+      const vh = video.videoHeight || 960;
+      const scale = Math.max(canvas.width / vw, canvas.height / vh);
+      const sw = canvas.width / scale;
+      const sh = canvas.height / scale;
+      const sx = (vw - sw) / 2;
+      const sy = (vh - sh) / 2;
+      g.save();
+      g.translate(canvas.width, 0);
+      g.scale(-1, 1);
+      g.filter = VINTAGE_FILTER;
+      g.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      g.restore();
+      frames.push(canvas.toDataURL('image/jpeg', 0.92));
+    } catch (_) { /* if the frame fails, the loop still finishes */ }
+    flashScreen();
+    playShutter();
+  }
+
+  async function runBooth() {
+    if (state !== 'idle') return;
+    if (!stream) {
+      const ok = await enableCamera();
+      if (!ok || !stream) return;
+    }
+    ensureAudio();
+    const myToken = ++runToken;
+    state = 'shooting';
+    frames = [];
+    startOverlay.classList.add('is-faded');
+    result.classList.remove('show');
+    centerCol.classList.remove('is-hidden');
+    booth.classList.remove('is-hidden');
+    developing.hidden = true;
+    video.classList.remove('is-hidden');
+
+    for (let i = 0; i < 4; i++) {
+      if (myToken !== runToken) return;
+      lyric.textContent = LYRICS[i];
+      lyric.classList.remove('tick');
+      void lyric.offsetWidth;
+      lyric.classList.add('tick');
+
+      if (i === 0) {
+        if (!(await countdownToShoot(myToken))) return;
+      } else {
+        await sleep(3000);
+        if (myToken !== runToken) return;
+      }
+
+      captureShot();
+      await sleep(480);
+    }
+
+    if (myToken !== runToken) return;
+    state = 'developing';
+    video.classList.add('is-hidden');
+    developing.hidden = false;
+    await sleep(2000);
+    developing.hidden = true;
+    if (myToken !== runToken) return;
+    state = 'result';
+    showResult();
+  }
+
+  function buildLaceSvg() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + STRIP_W + ' ' + STRIP_H);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const paper = document.createElementNS(NS, 'rect');
+    paper.setAttribute('x', R);
+    paper.setAttribute('y', R);
+    paper.setAttribute('width', STRIP_W - R * 2);
+    paper.setAttribute('height', STRIP_H - R * 2);
+    paper.setAttribute('fill', '#fffdf7');
+    svg.appendChild(paper);
+
+    const step = R * 2;
+    const addCircle = (cx, cy) => {
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', cx);
+      c.setAttribute('cy', cy);
+      c.setAttribute('r', R);
+      c.setAttribute('fill', '#fffdf7');
+      svg.appendChild(c);
+    };
+    for (let x = R; x <= STRIP_W - R + 0.01; x += step) {
+      addCircle(x, R);
+      addCircle(x, STRIP_H - R);
+    }
+    for (let y = R; y <= STRIP_H - R + 0.01; y += step) {
+      addCircle(R, y);
+      addCircle(STRIP_W - R, y);
+    }
+
+    const line = (inset, dash) => {
+      const rect = document.createElementNS(NS, 'rect');
+      rect.setAttribute('x', inset);
+      rect.setAttribute('y', inset);
+      rect.setAttribute('width', STRIP_W - inset * 2);
+      rect.setAttribute('height', STRIP_H - inset * 2);
+      rect.setAttribute('fill', 'none');
+      rect.setAttribute('stroke', 'rgba(70,60,50,0.22)');
+      rect.setAttribute('stroke-width', '2');
+      if (dash) rect.setAttribute('stroke-dasharray', dash);
+      svg.appendChild(rect);
+    };
+    line(30);
+    line(44, '2 10');
+    return svg;
+  }
+
+  function showResult() {
+    centerCol.classList.add('is-hidden');
+    result.classList.add('show');
+    stripImages.replaceChildren();
+    stripLace.replaceChildren(buildLaceSvg());
+
+    const leftPct = ((R + PAD) / STRIP_W) * 100;
+    const widthPct = (PHOTO_W / STRIP_W) * 100;
+    const heightPct = (PHOTO_H / STRIP_H) * 100;
+
+    frames.forEach((src, i) => {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = 'frame ' + (i + 1);
+      img.style.left = leftPct + '%';
+      img.style.width = widthPct + '%';
+      img.style.top =
+        ((R + PAD + i * (PHOTO_H + GAP)) / STRIP_H) * 100 + '%';
+      img.style.height = heightPct + '%';
+      stripImages.appendChild(img);
+    });
+
+    stripStamp.style.top =
+      ((R + PAD + 4 * PHOTO_H + 3 * GAP + 26) / STRIP_H) * 100 + '%';
+    stripStamp.style.left = '0';
+    stripStamp.style.right = '0';
+
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'save this strip';
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  function roundRect(g, x, y, w, h, radius) {
+    if (typeof g.roundRect === 'function') {
+      g.beginPath();
+      g.roundRect(x, y, w, h, radius);
+      return;
+    }
+    g.beginPath();
+    g.moveTo(x + radius, y);
+    g.lineTo(x + w - radius, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + radius);
+    g.lineTo(x + w, y + h - radius);
+    g.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    g.lineTo(x + radius, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - radius);
+    g.lineTo(x, y + radius);
+    g.quadraticCurveTo(x, y, x + radius, y);
+    g.closePath();
+  }
+
+  async function saveStrip() {
+    if (!frames.length || saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'saving…';
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = STRIP_W;
+      canvas.height = STRIP_H;
+      const g = canvas.getContext('2d');
+
+      g.fillStyle = '#fffdf7';
+      g.fillRect(R, R, STRIP_W - R * 2, STRIP_H - R * 2);
+      const step = R * 2;
+      const disc = (cx, cy) => {
+        g.beginPath();
+        g.arc(cx, cy, R, 0, Math.PI * 2);
+        g.fill();
+      };
+      for (let x = R; x <= STRIP_W - R + 0.01; x += step) {
+        disc(x, R);
+        disc(x, STRIP_H - R);
+      }
+      for (let y = R; y <= STRIP_H - R + 0.01; y += step) {
+        disc(R, y);
+        disc(STRIP_W - R, y);
+      }
+
+      g.strokeStyle = 'rgba(70,60,50,0.22)';
+      g.lineWidth = 2;
+      g.strokeRect(30, 30, STRIP_W - 60, STRIP_H - 60);
+      g.setLineDash([2, 10]);
+      g.strokeRect(44, 44, STRIP_W - 88, STRIP_H - 88);
+      g.setLineDash([]);
+
+      const images = await Promise.all(frames.map(loadImage));
+      images.forEach((img, i) => {
+        if (!img) return;
+        const x = R + PAD;
+        const y = R + PAD + i * (PHOTO_H + GAP);
+        g.save();
+        roundRect(g, x, y, PHOTO_W, PHOTO_H, 3);
+        g.clip();
+        g.drawImage(img, x, y, PHOTO_W, PHOTO_H);
+        g.restore();
+        g.strokeStyle = 'rgba(40, 36, 30, 0.12)';
+        g.lineWidth = 1;
+        g.strokeRect(x + 0.5, y + 0.5, PHOTO_W - 1, PHOTO_H - 1);
+      });
+
+      g.fillStyle = 'rgba(52, 48, 42, 0.72)';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '600 30px ui-monospace, SFMono-Regular, Menlo, monospace';
+      try { g.letterSpacing = '10px'; } catch (_) { /* older canvas */ }
+      g.fillText('SIDEB PHOTOBOOTH', STRIP_W / 2, STRIP_H - R - 46);
+      try { g.letterSpacing = '0px'; } catch (_) { /* older canvas */ }
+
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'save this strip';
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'sideb-photobooth.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'save this strip';
+      }, 'image/png');
+    } catch (_) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'save this strip';
+    }
+  }
+
+  function reset() {
+    runToken++;
+    frames = [];
+    state = 'idle';
+    result.classList.remove('show');
+    centerCol.classList.remove('is-hidden');
+    booth.classList.remove('is-hidden');
+    developing.hidden = true;
+    video.classList.remove('is-hidden');
+    countdown.hidden = true;
+    lyric.textContent = stream
+      ? 'tap the viewfinder to shoot four frames'
+      : 'tap to wake the camera';
+    startOverlay.classList.remove('is-faded');
+    startOverlay.classList.toggle('ready', Boolean(stream));
+    startBtn.hidden = !stream;
+    enableBtn.hidden = Boolean(stream);
+  }
+
+  // Wire the room up.
+  startBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    void runBooth();
+  });
+  enableBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    void enableCamera();
+  });
+  viewfinder.addEventListener('click', () => {
+    if (state !== 'idle') return;
+    if (stream) void runBooth();
+    else void enableCamera();
+  });
+  saveBtn.addEventListener('click', () => void saveStrip());
+  retakeBtn.addEventListener('click', reset);
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && state === 'result') reset();
+  });
+
+  void enableCamera();
+})();
+</script>
+</body>
+</html>
