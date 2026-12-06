@@ -12,7 +12,7 @@ import { DEFAULT_DRAFT, draftFromBooth, type Draft } from './lib/draft'
 import type { FilterId } from '../shared/types'
 import { readHashBooth, serverLink, statelessLink } from './lib/session'
 import {
-  compressPosesForLink,
+  buildCoopLink,
   coopLink,
   hasCoopParam,
   readCoopParam,
@@ -230,11 +230,9 @@ function App() {
         return
       }
       if (role === 'guest' && localBooth) {
-        const posesForLink =
-          draft.mode === 'coop' ? await compressPosesForLink(posesB) : posesB
-        const updated: Booth = {
+        const next: Booth = {
           ...localBooth,
-          posesB: posesForLink,
+          posesB: [],
           cityB: draft.cityB,
           nameB: draft.nameB,
           filter: draft.filter,
@@ -243,10 +241,15 @@ function App() {
           showCities: draft.showCities,
           updatedAt: Date.now(),
         }
-        setLocalBooth(updated)
-        setShareLink(
-          draft.mode === 'coop' ? coopLink(updated) : statelessLink(updated),
-        )
+        if (draft.mode === 'coop') {
+          const { booth: updated, link } = await buildCoopLink(next, { posesB })
+          setLocalBooth(updated)
+          setShareLink(link)
+        } else {
+          const updated: Booth = { ...next, posesB }
+          setLocalBooth(updated)
+          setShareLink(statelessLink(updated))
+        }
         setScreen('result')
         notify('Your half is in. The full strip is ready to save.')
         return
@@ -254,7 +257,6 @@ function App() {
       if (draft.mode === 'coop') {
         // 100% client-side, stateless co-op link: 480px webp frames compressed
         // with lz-string into /?coop=... — no server, no database, no 404s.
-        const poses = await compressPosesForLink(posesA)
         const now = Date.now()
         const booth: Booth = {
           id: 'live',
@@ -276,14 +278,18 @@ function App() {
           showDate: draft.showDate,
           showCities: draft.showCities,
           showGrain: draft.showGrain,
-          posesA: poses,
+          posesA: [],
           posesB: [],
           createdAt: now,
           updatedAt: now,
         }
+        // Adaptive: 480px webp, quality stepped down until the URL is
+        // WhatsApp-sized (or the quality floor is reached).
+        const { booth: linkedBooth, link } = await buildCoopLink(booth, {
+          posesA,
+        })
         setBoothId(null)
-        setLocalBooth(booth)
-        const link = coopLink(booth)
+        setLocalBooth(linkedBooth)
         setShareLink(link)
         const ok = await copyText(link)
         setCopied(ok)

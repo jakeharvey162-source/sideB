@@ -1,17 +1,28 @@
 import {
-  compressToEncodedURIComponent,
-  decompressFromEncodedURIComponent,
-} from 'lz-string'
-import { isBooth } from '../../shared/session'
+  COOP_URL_TARGET,
+  decodeCoopBooth,
+  encodeCoopBooth,
+} from '../../shared/coop'
 import type { Booth } from '../../shared/types'
 
+export {
+  COOP_URL_TARGET,
+  decodeCoopBooth,
+  encodeCoopBooth,
+  WHATSAPP_SAFE_LENGTH,
+} from '../../shared/coop'
+
 /**
- * Compress one captured pose down to a 480px-wide `image/webp` (quality 0.65)
- * so the whole 2-cities payload fits in a share link (~25–35 KB per frame).
- * If webp is unsupported (Safari can silently return PNG) or the re-encode
- * comes out larger than the source, the original is kept.
+ * Compress one captured pose down to a 480px-wide `image/webp` so the whole
+ * 2-cities payload fits in a share link. The quality starts at 0.65 and is
+ * stepped down by `buildCoopLink` when the URL needs to get smaller. If webp
+ * is unsupported (Safari can silently return PNG) or the re-encode comes out
+ * larger than the source, the original is kept.
  */
-export function compressPoseForLink(src: string): Promise<string> {
+export function compressPoseForLink(
+  src: string,
+  quality = 0.65,
+): Promise<string> {
   if (!src) return Promise.resolve(src)
   return new Promise((resolve) => {
     const img = new Image()
@@ -31,7 +42,7 @@ export function compressPoseForLink(src: string): Promise<string> {
           return
         }
         g.drawImage(img, 0, 0, width, height)
-        const webp = canvas.toDataURL('image/webp', 0.65)
+        const webp = canvas.toDataURL('image/webp', quality)
         resolve(webp.length < src.length ? webp : src)
       } catch {
         resolve(src)
@@ -42,22 +53,13 @@ export function compressPoseForLink(src: string): Promise<string> {
   })
 }
 
-export function compressPosesForLink(poses: string[]): Promise<string[]> {
-  return Promise.all(poses.slice(0, 4).map(compressPoseForLink))
-}
-
-export const encodeCoopBooth = (booth: Booth) =>
-  compressToEncodedURIComponent(JSON.stringify(booth))
-
-export function decodeCoopBooth(value: string): Booth | null {
-  try {
-    const json = decompressFromEncodedURIComponent(value)
-    if (!json) return null
-    const parsed = JSON.parse(json) as unknown
-    return isBooth(parsed) ? parsed : null
-  } catch {
-    return null
-  }
+export function compressPosesForLink(
+  poses: string[],
+  quality = 0.65,
+): Promise<string[]> {
+  return Promise.all(
+    poses.slice(0, 4).map((pose) => compressPoseForLink(pose, quality)),
+  )
 }
 
 /** The stateless share link: a query parameter on the root URL, never a 404. */
@@ -81,4 +83,34 @@ export const hasCoopParam = () => {
   } catch {
     return false
   }
+}
+
+const LINK_QUALITIES = [0.65, 0.55, 0.45, 0.35, 0.28]
+
+/**
+ * Build a co-op link from the source photos, stepping the 480px webp quality
+ * down until the URL fits COOP_URL_TARGET (or the quality floor is reached).
+ * Returns the booth that matches the link that was actually produced.
+ */
+export async function buildCoopLink(
+  booth: Booth,
+  source: { posesA?: string[]; posesB?: string[] },
+  target = COOP_URL_TARGET,
+): Promise<{ booth: Booth; link: string }> {
+  let bestBooth = booth
+  let bestLink = coopLink(booth)
+  for (const quality of LINK_QUALITIES) {
+    const posesA = source.posesA
+      ? await compressPosesForLink(source.posesA, quality)
+      : booth.posesA
+    const posesB = source.posesB
+      ? await compressPosesForLink(source.posesB, quality)
+      : booth.posesB
+    const candidate: Booth = { ...booth, posesA, posesB }
+    const link = coopLink(candidate)
+    bestBooth = candidate
+    bestLink = link
+    if (link.length <= target) break
+  }
+  return { booth: bestBooth, link: bestLink }
 }

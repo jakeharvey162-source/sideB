@@ -5,6 +5,7 @@ import { activeLyricIndex, parseLrc } from '../../shared/lrc'
 import { music } from '../lib/audio'
 import { demoPoses } from '../lib/demo'
 import { createStripCanvas, type StripInput } from '../lib/strip'
+import { WHATSAPP_SAFE_LENGTH } from '../lib/coop'
 
 export function SoundToggle() {
   const [state, setState] = useState({ muted: music.isMuted, playing: music.isPlaying })
@@ -255,6 +256,7 @@ export function ShareLink({
   onCopy: () => void
   copied: boolean
 }) {
+  const tooLong = url.length > WHATSAPP_SAFE_LENGTH
   return (
     <div className="share-link">
       <span className="share-label">Your co-op link</span>
@@ -265,19 +267,32 @@ export function ShareLink({
         </button>
       </div>
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
-        <a
-          className="cta small outline"
-          style={{ textDecoration: 'none' }}
-          href={`https://wa.me/?text=${encodeURIComponent(url)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Share via WhatsApp
-        </a>
+        {tooLong ? (
+          <button type="button" className="cta small outline" onClick={onCopy}>
+            Copy for WhatsApp
+          </button>
+        ) : (
+          <a
+            className="cta small outline"
+            style={{ textDecoration: 'none' }}
+            href={`https://wa.me/?text=${encodeURIComponent(url)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Share via WhatsApp
+          </a>
+        )}
         <button type="button" className="quiet small" onClick={onCopy}>
           {copied ? 'Link Copied!' : 'Copy Link'}
         </button>
       </div>
+      {tooLong && (
+        <p className="share-note">
+          This link carries all four frames, so it is {Math.round(url.length / 1024)} KB —
+          some apps shorten very long messages. Copy the link and paste it
+          directly for the full strip.
+        </p>
+      )}
       <p className="share-note">
         Send it to your person. They shoot the right-hand four frames from their
         own room — no account, no app.
