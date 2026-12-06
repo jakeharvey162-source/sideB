@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { RefObject } from 'react'
 import type { Track } from '../../shared/types'
 import { filterById } from '../../shared/filters'
 
@@ -18,6 +19,8 @@ type Props = {
   theme: 'velvet' | 'editorial'
   demo: boolean
   onToggleDemo: () => void
+  videoRef: RefObject<HTMLVideoElement | null>
+  permission: 'pending' | 'ready' | 'denied' | 'unsupported'
 }
 
 const DEMO_PORTRAITS = [
@@ -54,53 +57,11 @@ export function CdAlbumCase({
   theme,
   demo,
   onToggleDemo,
+  videoRef,
+  permission,
 }: Props) {
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const [permission, setPermission] = useState<'pending' | 'ready' | 'denied'>(
-    'pending',
-  )
   const filterSpec = filterById(filter)
   const grainOn = showGrain && filterSpec.grain
-
-  useEffect(() => {
-    if (demo) {
-      setPermission('ready')
-      return
-    }
-    let live = true
-    const open = async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          setPermission('denied')
-          return
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: 'user',
-            width: { ideal: 1280 },
-            height: { ideal: 960 },
-          },
-          audio: false,
-        })
-        if (!live) {
-          stream.getTracks().forEach((t) => t.stop())
-          return
-        }
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-          await videoRef.current.play().catch(() => undefined)
-        }
-        setPermission('ready')
-      } catch {
-        setPermission('denied')
-      }
-    }
-    void open()
-    return () => {
-      live = false
-      if (videoRef.current) videoRef.current.srcObject = null
-    }
-  }, [demo])
 
   // Live lyric line: the LRC line nearest the current frame's position.
   const [line, setLine] = useState('')

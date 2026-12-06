@@ -17,10 +17,31 @@ type PeerInstance = {
   destroy: () => void
 }
 
+type IceServer = {
+  urls: string | string[]
+  username?: string
+  credential?: string
+}
+
 type PeerCtor = new (
   id?: string,
-  options?: { debug?: number },
+  options?: { debug?: number; config?: { iceServers: IceServer[] } },
 ) => PeerInstance
+
+// STUN covers most home networks. The public TURN relay is a fallback for
+// carrier-grade NAT on phones; direct/STUN routes are still preferred by ICE.
+const ICE_SERVERS: IceServer[] = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  {
+    urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443'],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+]
+
+const peerOptions = { debug: 0, config: { iceServers: ICE_SERVERS } }
 
 declare global {
   interface Window {
@@ -75,7 +96,9 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     invitedRoom ? 'guest' : 'host',
   )
   const [status, setStatus] = useState('Opening your camera…')
+  const [cameraReady, setCameraReady] = useState(false)
   const [remoteReady, setRemoteReady] = useState(false)
+  const [remotePlaying, setRemotePlaying] = useState(false)
   const [copied, setCopied] = useState(false)
   const [flash, setFlash] = useState(false)
   const localRef = useRef<HTMLVideoElement>(null)
@@ -100,9 +123,17 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     const video = remoteRef.current
     if (!video) return
     video.srcObject = stream
-    void video.play().catch(() => undefined)
+    video.muted = true
     setRemoteReady(true)
+    setRemotePlaying(false)
     setStatus('Connected — you are both live.')
+    // Mobile Safari can refuse to start a remote video until it is muted or a
+    // user taps it. Try immediately, then expose a tap-to-play overlay.
+    const start = () => {
+      void video.play().catch(() => undefined)
+    }
+    start()
+    video.addEventListener('loadedmetadata', start, { once: true })
   }
 
   const joinRoom = (id: string) => {
@@ -116,7 +147,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     setRole('guest')
     setRoom(id)
     setStatus('Joining the room…')
-    const peer = new Ctor(undefined, { debug: 0 })
+    const peer = new Ctor(undefined, peerOptions)
     peerRef.current = peer
     peer.on('open', () => {
       if (!streamRef.current) return
@@ -134,6 +165,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   }
 
   const startCamera = async () => {
+    setCameraReady(false)
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         setStatus('This browser cannot open a camera.')
@@ -152,6 +184,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
         localRef.current.srcObject = stream
         await localRef.current.play().catch(() => undefined)
       }
+      setCameraReady(true)
       if (invitedRoom) {
         setStatus('Camera ready — joining your person…')
         joinRoom(invitedRoom)
@@ -159,6 +192,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
         setStatus('Camera ready. Create a room when you are.')
       }
     } catch {
+      setCameraReady(false)
       setStatus('Camera blocked — allow access, then try again.')
     }
   }
@@ -180,7 +214,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       return
     }
     const id = `sideb-live-${Math.random().toString(36).slice(2, 8)}`
-    const peer = new Ctor(id, { debug: 0 })
+    const peer = new Ctor(id, peerOptions)
     peerRef.current = peer
     setRole('host')
     setRoom(id)
@@ -281,12 +315,28 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
             <span className="live-tag">You</span>
           </div>
           <div className="live-feed remote">
-            <video ref={remoteRef} autoPlay playsInline />
+            <video
+              ref={remoteRef}
+              autoPlay
+              muted
+              playsInline
+              onPlaying={() => setRemotePlaying(true)}
+              onClick={() => void remoteRef.current?.play().catch(() => undefined)}
+            />
             {!remoteReady && (
               <div className="live-waiting">
                 <span className="live-pulse" />
                 <p>{room ? 'Waiting for your person' : 'Your person will appear here'}</p>
               </div>
+            )}
+            {remoteReady && !remotePlaying && (
+              <button
+                type="button"
+                className="live-play"
+                onClick={() => void remoteRef.current?.play().catch(() => undefined)}
+              >
+                Tap to start the video
+              </button>
             )}
             <span className="live-tag">Them</span>
           </div>
@@ -306,9 +356,25 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
           </p>
 
           {!room ? (
-            <button type="button" className="cta large" onClick={createRoom}>
-              Create a live room
-            </button>
+            <>
+              <button
+                type="button"
+                className="cta large"
+                onClick={createRoom}
+                disabled={!cameraReady}
+              >
+                Create a live room
+              </button>
+              {!cameraReady && (
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => void startCamera()}
+                >
+                  Retry camera
+                </button>
+              )}
+            </>
           ) : (
             <div className="live-invite">
               <span className="micro-label">

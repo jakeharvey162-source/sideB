@@ -38,6 +38,7 @@ export function Capture({
   const side = role === 'guest' ? 'b' : 'a'
   const demoSeed = side === 'b' ? 17 : 5
   const [permission, setPermission] = useState<Permission>('pending')
+  const [videoReady, setVideoReady] = useState(false)
   const [demo, setDemo] = useState(false)
   const [shots, setShots] = useState<string[]>(() =>
     existing ? [...existing] : ['', '', '', ''],
@@ -60,6 +61,7 @@ export function Capture({
   const stopStream = () => {
     streamRef.current?.getTracks().forEach((stream) => stream.stop())
     streamRef.current = null
+    setVideoReady(false)
     if (videoRef.current) videoRef.current.srcObject = null
   }
 
@@ -90,6 +92,10 @@ export function Capture({
       }
       setDemo(false)
       setPermission('ready')
+      const ready = await waitForVideo(6000)
+      if (!ready) {
+        notify('Camera connected but no frames arrived. Tap Retry camera.')
+      }
     } catch {
       setPermission('denied')
     }
@@ -162,17 +168,30 @@ export function Capture({
     if (!video || !video.videoWidth) return Promise.resolve('')
     // Bake the active filter into the pixels (ctx.filter) and mix film grain
     // for the two filmy looks, so the captured frame matches the preview.
-    return Promise.resolve(
-      bakeFrame(video, filterSpec.ctx, filterSpec.grain, 600, 800),
-    )
+    try {
+      return Promise.resolve(
+        bakeFrame(video, filterSpec.ctx, filterSpec.grain, 600, 800),
+      )
+    } catch {
+      return Promise.resolve('')
+    }
   }
 
-  const waitForVideo = async () => {
+  const waitForVideo = async (timeout = 6000) => {
     const video = videoRef.current
-    if (!video || demo) return
+    if (!video || demo) return true
     const started = Date.now()
-    while (video.videoWidth === 0 && Date.now() - started < 2500)
-      await sleep(100)
+    while (Date.now() - started < timeout) {
+      if (video.videoWidth > 0 && video.readyState >= 2) {
+        setVideoReady(true)
+        return true
+      }
+      // Mobile browsers can withhold the first frame until play() runs from a
+      // user gesture. Keep nudging it while the countdown is on screen.
+      await video.play().catch(() => undefined)
+      await sleep(120)
+    }
+    return video.videoWidth > 0
   }
 
   const startShooting = async () => {
@@ -181,7 +200,13 @@ export function Capture({
     cancelled.current = false
     setPhase('shooting')
     if (track) void music.play(track)
-    await waitForVideo()
+    const ready = await waitForVideo()
+    if (!demo && !ready) {
+      cancelled.current = true
+      setPhase('ready')
+      notify('The camera is still waking up. Wait a second, then start again.')
+      return
+    }
     const next = [...shots]
     for (const index of indices) {
       if (cancelled.current) break
@@ -194,6 +219,14 @@ export function Capture({
         await sleep(1000)
       }
       if (cancelled.current) break
+      if (!demo) {
+        const stillLive = await waitForVideo(1800)
+        if (!stillLive) {
+          notify('The camera stopped sending frames. Tap Retry camera, then try again.')
+          cancelled.current = true
+          break
+        }
+      }
       setCount(0)
       void music.shutter()
       setFlash(true)
@@ -202,7 +235,7 @@ export function Capture({
       }, 460)
       const raw = await captureShot(index)
       if (!raw) {
-        notify('The camera did not hand over a frame. Try demo mode.')
+        notify('The camera did not hand over a frame. Wait a second, then try again.')
         cancelled.current = true
         break
       }
@@ -226,7 +259,7 @@ export function Capture({
   const retaking = retakeIndex !== null
   const currentPair = role === 'guest' ? draft.nameB : draft.nameA
   const currentCity = role === 'guest' ? draft.cityB : draft.cityA
-  const canShoot = demo || permission === 'ready'
+  const canShoot = demo || (permission === 'ready' && videoReady)
 
   return (
     <div className="screen capture">
@@ -357,6 +390,8 @@ export function Capture({
                   theme={draft.theme}
                   demo={demo}
                   onToggleDemo={() => setDemo((d) => !d)}
+                  videoRef={videoRef}
+                  permission={permission}
                 />
               ) : (
               <div className={`vf-frame ${phase === 'shooting' ? 'is-shooting' : ''}`}>
@@ -557,9 +592,11 @@ export function Capture({
                   <span className="gr-caption">
                     {demo
                       ? 'Demo mode · sample portraits, no camera needed'
-                      : permission === 'ready'
+                      : permission === 'ready' && videoReady
                         ? '4 poses · shutter sound on'
-                        : 'Waiting for the camera'}
+                        : permission === 'ready'
+                          ? 'Warming up the camera…'
+                          : 'Waiting for the camera'}
                   </span>
                 </div>
               </div>
