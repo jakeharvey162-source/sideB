@@ -60,6 +60,10 @@ export const FRAME_OPTIONS: { id: FrameId; label: string; note: string }[] = [
   { id: 'white', label: 'Pure white', note: 'Black ink' },
   { id: 'lace', label: 'Vintage lace', note: 'Scalloped edge' },
   { id: 'checker', label: 'Checkered Y2K', note: 'Pink chrome' },
+  { id: 'anime', label: 'Anime Dawn', note: 'Pastel sky, speed lines' },
+  { id: 'manga', label: 'Manga Page', note: 'Halftone screentone' },
+  { id: 'sakura', label: 'Sakura Petals', note: 'Washi and blossom' },
+  { id: 'neon', label: 'Neon Tokyo', note: 'Magenta grid at night' },
 ]
 
 export const LAYOUT_OPTIONS: { id: Layout; label: string; note: string }[] = [

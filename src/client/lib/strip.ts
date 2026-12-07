@@ -58,6 +58,34 @@ const FRAME_STYLES: Record<FrameId, FrameStyle> = {
     accent: '#e2609f',
     line: 'rgba(81,28,86,0.28)',
   },
+  anime: {
+    bg: '#ffe7f1',
+    ink: '#221d43',
+    sub: '#6d5b8e',
+    accent: '#ff5d8f',
+    line: 'rgba(34,29,67,0.22)',
+  },
+  manga: {
+    bg: '#fbfaf7',
+    ink: '#111111',
+    sub: '#6a6a6a',
+    accent: '#111111',
+    line: 'rgba(17,17,17,0.24)',
+  },
+  sakura: {
+    bg: '#fff6f4',
+    ink: '#57283a',
+    sub: '#a4758a',
+    accent: '#e2658f',
+    line: 'rgba(87,40,58,0.22)',
+  },
+  neon: {
+    bg: '#0b0b16',
+    ink: '#f4f2ff',
+    sub: '#9a8fd0',
+    accent: '#3ef0ff',
+    line: 'rgba(244,242,255,0.22)',
+  },
 }
 
 type Metrics = {
@@ -225,6 +253,222 @@ function drawLace(
   g.strokeRect(24.5, 24.5, w - 49, h - 49)
 }
 
+/** Anime dawn: pastel sky wash, low sun bloom, manga rays and sparkles. */
+function drawAnime(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+) {
+  const sky = g.createLinearGradient(0, 0, 0, h)
+  sky.addColorStop(0, '#ffe9f3')
+  sky.addColorStop(0.45, '#ffe3c4')
+  sky.addColorStop(1, '#cfc0ff')
+  g.fillStyle = sky
+  g.fillRect(0, 0, w, h)
+
+  const cx = w * 0.78
+  const cy = h * 0.16
+  for (let r = 150; r > 0; r -= 12) {
+    g.fillStyle =
+      r % 24 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(255,186,214,0.14)'
+    g.beginPath()
+    g.arc(cx, cy, r, 0, Math.PI * 2)
+    g.fill()
+  }
+
+  g.strokeStyle = 'rgba(255,255,255,0.45)'
+  g.lineWidth = 2
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2
+    g.beginPath()
+    g.moveTo(cx + Math.cos(a) * 158, cy + Math.sin(a) * 158)
+    g.lineTo(cx + Math.cos(a) * w, cy + Math.sin(a) * w)
+    g.stroke()
+  }
+
+  for (let i = 0; i < 30; i++) {
+    const x = ((i * 97) % w) + 14
+    const y = ((i * 211) % h) + 20
+    const s = 4 + (i % 4) * 2
+    g.fillStyle = i % 3 === 0 ? 'rgba(255,93,143,0.65)' : 'rgba(255,255,255,0.85)'
+    g.beginPath()
+    g.moveTo(x, y - s)
+    g.lineTo(x + s * 0.35, y)
+    g.lineTo(x, y + s)
+    g.lineTo(x - s * 0.35, y)
+    g.closePath()
+    g.fill()
+  }
+
+  g.strokeStyle = 'rgba(34,29,67,0.65)'
+  g.lineWidth = 3
+  g.strokeRect(16.5, 16.5, w - 33, h - 33)
+  g.strokeStyle = 'rgba(255,255,255,0.6)'
+  g.lineWidth = 1.4
+  g.strokeRect(23.5, 23.5, w - 47, h - 47)
+}
+
+/** Manga page: paper white, ink wedges, screentone dots and a bold rule. */
+function drawManga(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+) {
+  g.fillStyle = '#fbfaf7'
+  g.fillRect(0, 0, w, h)
+
+  g.fillStyle = 'rgba(17,17,17,0.88)'
+  g.beginPath()
+  g.moveTo(0, 0)
+  g.lineTo(w * 0.36, 0)
+  g.lineTo(0, h * 0.14)
+  g.closePath()
+  g.fill()
+  g.beginPath()
+  g.moveTo(w, h)
+  g.lineTo(w * 0.64, h)
+  g.lineTo(w, h * 0.86)
+  g.closePath()
+  g.fill()
+
+  const step = 14
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      const t = (x + y) / (w + h)
+      if (t < 0.42) continue
+      const r = 0.7 + t * 1.9
+      g.fillStyle = `rgba(17,17,17,${((t - 0.42) * 0.45).toFixed(3)})`
+      g.beginPath()
+      g.arc(x, y, r, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+
+  g.strokeStyle = 'rgba(17,17,17,0.5)'
+  g.lineWidth = 1.2
+  for (let i = 0; i < 22; i++) {
+    const y = h * 0.08 + i * (h * 0.018)
+    g.beginPath()
+    g.moveTo(0, y)
+    g.lineTo(w * (0.12 + (i % 5) * 0.05), y - 26)
+    g.stroke()
+  }
+
+  g.strokeStyle = '#111111'
+  g.lineWidth = 8
+  g.strokeRect(10, 10, w - 20, h - 20)
+  g.lineWidth = 1.5
+  g.strokeRect(26.5, 26.5, w - 53, h - 53)
+}
+
+/** Sakura: washi paper fibres with blossoms pinned along every edge. */
+function drawSakura(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+) {
+  g.fillStyle = '#fff6f4'
+  g.fillRect(0, 0, w, h)
+
+  for (let i = 0; i < 1200; i++) {
+    g.fillStyle = i % 2 ? 'rgba(255,197,214,0.17)' : 'rgba(210,170,180,0.09)'
+    g.fillRect(
+      Math.random() * w,
+      Math.random() * h,
+      8 + Math.random() * 14,
+      1,
+    )
+  }
+
+  const petal = (x: number, y: number, r: number, rot: number, alpha: number) => {
+    g.save()
+    g.translate(x, y)
+    g.rotate(rot)
+    g.globalAlpha = alpha
+    g.fillStyle = '#ffc3d6'
+    g.beginPath()
+    g.moveTo(0, 0)
+    g.bezierCurveTo(r * 0.9, -r * 0.7, r * 1.5, r * 0.2, 0, r)
+    g.bezierCurveTo(-r * 1.5, r * 0.2, -r * 0.9, -r * 0.7, 0, 0)
+    g.fill()
+    g.strokeStyle = 'rgba(190,120,140,0.45)'
+    g.lineWidth = 1
+    g.stroke()
+    g.restore()
+  }
+
+  for (let i = 0; i < 36; i++) {
+    let x = 0
+    let y = 0
+    const edge = i % 4
+    if (edge === 0) {
+      x = (i * 137) % w
+      y = 30 + (i % 3) * 18
+    } else if (edge === 1) {
+      x = (i * 211) % w
+      y = h - 32 - (i % 3) * 18
+    } else if (edge === 2) {
+      x = 30 + (i % 3) * 18
+      y = (i * 173) % h
+    } else {
+      x = w - 32 - (i % 3) * 18
+      y = (i * 191) % h
+    }
+    petal(x, y, 9 + (i % 4) * 4, i * 0.7, 0.55 + (i % 3) * 0.13)
+  }
+
+  g.strokeStyle = 'rgba(87,40,58,0.38)'
+  g.lineWidth = 2
+  g.strokeRect(20.5, 20.5, w - 41, h - 41)
+  g.strokeStyle = 'rgba(190,120,140,0.32)'
+  g.lineWidth = 1
+  g.strokeRect(30.5, 30.5, w - 61, h - 61)
+}
+
+/** Neon Tokyo: midnight gradient, magenta grid, cyan scanlines. */
+function drawNeon(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+) {
+  const bg = g.createLinearGradient(0, 0, 0, h)
+  bg.addColorStop(0, '#12102a')
+  bg.addColorStop(0.55, '#0b0b16')
+  bg.addColorStop(1, '#1b0a24')
+  g.fillStyle = bg
+  g.fillRect(0, 0, w, h)
+
+  const horizon = h * 0.28
+  g.strokeStyle = 'rgba(255,62,165,0.26)'
+  g.lineWidth = 1.2
+  for (let i = 1; i <= 12; i++) {
+    const y = horizon + Math.pow(i / 12, 1.7) * (h - horizon)
+    g.beginPath()
+    g.moveTo(0, y)
+    g.lineTo(w, y)
+    g.stroke()
+  }
+  g.strokeStyle = 'rgba(62,240,255,0.2)'
+  for (let i = -12; i <= 12; i++) {
+    g.beginPath()
+    g.moveTo(w / 2 + i * 18, horizon)
+    g.lineTo(w / 2 + i * 260, h)
+    g.stroke()
+  }
+  g.fillStyle = 'rgba(62,240,255,0.4)'
+  g.fillRect(0, horizon - 1.5, w, 3)
+
+  g.fillStyle = 'rgba(255,255,255,0.045)'
+  for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1.2)
+
+  g.strokeStyle = 'rgba(255,62,165,0.85)'
+  g.lineWidth = 2.5
+  g.strokeRect(14.5, 14.5, w - 29, h - 29)
+  g.strokeStyle = 'rgba(62,240,255,0.5)'
+  g.lineWidth = 1.2
+  g.strokeRect(22.5, 22.5, w - 45, h - 45)
+}
+
 function drawGrain(
   g: CanvasRenderingContext2D,
   w: number,
@@ -300,7 +544,8 @@ function drawAlbumFooter(
   g.clip()
   if (art) drawCover(g, art, x, y, size, size)
   else {
-    g.fillStyle = o.frame === 'black' ? '#262626' : '#e2dacb'
+    g.fillStyle =
+      o.frame === 'black' || o.frame === 'neon' ? '#262626' : '#e2dacb'
     g.fillRect(x, y, size, size)
     g.strokeStyle = style.line
     g.lineWidth = 1
@@ -408,6 +653,10 @@ export async function createStripCanvas(
   g.fillRect(0, 0, W, H)
   if (o.frame === 'checker') drawChecker(g, W, H)
   if (o.frame === 'lace') drawLace(g, W, H, style)
+  if (o.frame === 'anime') drawAnime(g, W, H)
+  if (o.frame === 'manga') drawManga(g, W, H)
+  if (o.frame === 'sakura') drawSakura(g, W, H)
+  if (o.frame === 'neon') drawNeon(g, W, H)
   if (o.frame === 'black' || o.frame === 'white')
     drawGrain(g, W, H, o.frame === 'black')
   if (o.showGrain && GRAIN_FILTERS.has(o.filter))
@@ -459,7 +708,8 @@ export async function createStripCanvas(
     if (img) {
       applyFilter(g, img, o.filter, x, y, m.cellW, m.cellH)
     } else {
-      g.fillStyle = o.frame === 'black' ? '#1d1d1d' : '#e7e1d4'
+      g.fillStyle =
+        o.frame === 'black' || o.frame === 'neon' ? '#1d1d1d' : '#e7e1d4'
       g.fillRect(x, y, m.cellW, m.cellH)
       g.strokeStyle = style.line
       g.lineWidth = 1
@@ -819,5 +1069,159 @@ export async function createWallpaperCanvas(
   g.globalAlpha = 0.4
   g.fillText('PHOTOBOOTH FOR TWO CITIES', W / 2, H - 52)
   g.globalAlpha = 1
+  return canvas
+}
+
+/**
+ * The CD Album Case reveal: four captured frames stacked into a vertical strip
+ * inside an intricate white crochet lace border, rendered at print resolution
+ * for the "save this strip" download.
+ */
+export async function createLaceStripCanvas(
+  poses: string[],
+  meta: {
+    title?: string
+    artist?: string
+    name?: string
+    city?: string
+    date?: Date
+  } = {},
+  scale = 1,
+): Promise<HTMLCanvasElement> {
+  try {
+    await document.fonts.ready
+  } catch {
+    /* fonts are optional */
+  }
+
+  const W = 1080
+  const frameW = 800
+  const frameH = 800
+  const gap = 28
+  const padX = (W - frameW) / 2
+  const top = 138
+  const footer = 148
+  const H = top + 4 * frameH + 3 * gap + footer
+
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(W * scale)
+  canvas.height = Math.round(H * scale)
+  const g = canvas.getContext('2d')!
+  g.scale(scale, scale)
+
+  const lace = '#fbf7ee'
+  const hole = 'rgba(196, 182, 158, 0.55)'
+  const ink = '#4a4033'
+  const sub = '#8b7b63'
+
+  // Lace card body with a soft drop shadow.
+  g.save()
+  g.shadowColor = 'rgba(30, 8, 12, 0.45)'
+  g.shadowBlur = 34
+  g.shadowOffsetY = 12
+  g.fillStyle = lace
+  g.beginPath()
+  g.roundRect(26, 26, W - 52, H - 52, 26)
+  g.fill()
+  g.restore()
+
+  // Crocheted scallops all the way around the card.
+  const scallop = 23
+  g.fillStyle = lace
+  for (let x = 26 + scallop; x <= W - 26 - scallop; x += scallop * 2) {
+    for (const y of [26, H - 26]) {
+      g.beginPath()
+      g.arc(x, y, scallop, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  for (let y = 26 + scallop; y <= H - 26 - scallop; y += scallop * 2) {
+    for (const x of [26, W - 26]) {
+      g.beginPath()
+      g.arc(x, y, scallop, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+
+  // Lace eyelets: a ring of small punched holes just inside the edge.
+  g.fillStyle = hole
+  for (let x = 58; x <= W - 58; x += 20) {
+    for (const y of [58, H - 58]) {
+      g.beginPath()
+      g.arc(x, y, 2.6, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  for (let y = 58; y <= H - 58; y += 20) {
+    for (const x of [58, W - 58]) {
+      g.beginPath()
+      g.arc(x, y, 2.6, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+
+  // Inner stitched frame.
+  g.strokeStyle = 'rgba(150, 132, 106, 0.45)'
+  g.lineWidth = 1.6
+  g.setLineDash([7, 6])
+  g.strokeRect(78, 78, W - 156, H - 156)
+  g.setLineDash([])
+
+  const images = await Promise.all(
+    [0, 1, 2, 3].map((i) => loadImage(poses[i] ?? '')),
+  )
+
+  for (let i = 0; i < 4; i++) {
+    const x = padX
+    const y = top + i * (frameH + gap)
+    g.save()
+    g.beginPath()
+    g.rect(x, y, frameW, frameH)
+    g.clip()
+    if (images[i]) {
+      g.filter = 'none'
+      drawCover(g, images[i]!, x, y, frameW, frameH)
+    } else {
+      g.fillStyle = '#1c1a17'
+      g.fillRect(x, y, frameW, frameH)
+    }
+    g.restore()
+
+    // Thin cream mat + fine hairline around each print.
+    g.strokeStyle = 'rgba(255, 253, 246, 0.9)'
+    g.lineWidth = 8
+    g.strokeRect(x + 4, y + 4, frameW - 8, frameH - 8)
+    g.strokeStyle = 'rgba(70, 58, 44, 0.28)'
+    g.lineWidth = 1
+    g.strokeRect(x + 0.5, y + 0.5, frameW - 1, frameH - 1)
+
+    g.font = "500 16px 'DM Mono', monospace"
+    g.fillStyle = 'rgba(251, 247, 238, 0.78)'
+    g.textAlign = 'right'
+    g.fillText(
+      `0${i + 1}`,
+      x + frameW - 22,
+      y + frameH - 20,
+    )
+    g.textAlign = 'left'
+  }
+
+  // Footer lettering.
+  const fy = top + 4 * frameH + 3 * gap
+  g.textAlign = 'center'
+  g.fillStyle = ink
+  g.font = "500 30px 'Instrument Serif', Georgia, serif"
+  g.fillText('S I D E B', W / 2, fy + 52)
+  g.fillStyle = sub
+  g.font = "500 12px 'DM Mono', monospace"
+  const title = meta.title ? `“${meta.title}”` : 'CD ALBUM CASE'
+  g.fillText(title.toUpperCase().slice(0, 52), W / 2, fy + 78)
+  g.font = "400 20px 'Instrument Serif', Georgia, serif"
+  const place = [meta.name, meta.city].filter(Boolean).join(' · ') || 'SOMEWHERE'
+  g.fillText(place, W / 2, fy + 106)
+  g.fillStyle = sub
+  g.font = "500 11px 'DM Mono', monospace"
+  g.fillText('4 POSES · 1 SONG · EST. 2026', W / 2, fy + 130)
+
   return canvas
 }

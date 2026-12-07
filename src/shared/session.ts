@@ -27,7 +27,16 @@ export const FILTERS: FilterId[] = [
   'twentyk',
   'faded',
 ]
-export const FRAMES: FrameId[] = ['black', 'white', 'lace', 'checker']
+export const FRAMES: FrameId[] = [
+  'black',
+  'white',
+  'lace',
+  'checker',
+  'anime',
+  'manga',
+  'sakura',
+  'neon',
+]
 
 const oneOf = <T extends string>(value: unknown, allowed: T[]): T | null =>
   typeof value === 'string' && (allowed as string[]).includes(value)

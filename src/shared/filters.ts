@@ -20,7 +20,15 @@ export type FilterSpec = {
   frame?: FrameId
 }
 
-export type FrameId = 'black' | 'white' | 'lace' | 'checker'
+export type FrameId =
+  | 'black'
+  | 'white'
+  | 'lace'
+  | 'checker'
+  | 'anime'
+  | 'manga'
+  | 'sakura'
+  | 'neon'
 
 export const FILTERS: FilterSpec[] = [
   {

@@ -47,6 +47,7 @@ export function Capture({
   const [active, setActive] = useState<number | null>(null)
   const [count, setCount] = useState<number>(draft.countdown)
   const [flash, setFlash] = useState(false)
+  const [caseDone, setCaseDone] = useState(false)
   const [ghost, setGhost] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -119,13 +120,15 @@ export function Capture({
   }, [demo])
 
   const filterSpec = filterById(draft.filter)
+  const cdcase = draft.layout === 'cdcase' && draft.mode === 'solo'
 
   const demoPreview = useMemo(
     () => (demo ? demoPortrait(demoSeed + (active ?? 0), side) : ''),
     [demo, active, side, demoSeed],
   )
   // The live CSS filter is applied to whatever is on screen so the preview
-  // shows the exact baked look before the shutter fires.
+  // shows the exact baked look before the shutter fires. The CD case uses the
+  // same pill the booth is set to — no extra tone layered over the top.
   const liveCss = filterSpec.css
 
   /**
@@ -160,9 +163,10 @@ export function Capture({
   }
 
   function captureShot(index: number): Promise<string> {
+    const tone = filterSpec.ctx
     if (demo) {
       const portrait = demoPortrait(demoSeed + index, side)
-      return bakeDataUrl(portrait, filterSpec.ctx, filterSpec.grain)
+      return bakeDataUrl(portrait, tone, filterSpec.grain)
     }
     const video = videoRef.current
     if (!video || !video.videoWidth) return Promise.resolve('')
@@ -170,7 +174,7 @@ export function Capture({
     // for the two filmy looks, so the captured frame matches the preview.
     try {
       return Promise.resolve(
-        bakeFrame(video, filterSpec.ctx, filterSpec.grain, 600, 800),
+        bakeFrame(video, tone, filterSpec.grain, 600, 800),
       )
     } catch {
       return Promise.resolve('')
@@ -194,10 +198,11 @@ export function Capture({
     return video.videoWidth > 0
   }
 
-  const startShooting = async () => {
+  const startShooting = async (base?: string[]) => {
     if (phase === 'shooting') return
     if (!demo && permission !== 'ready') return
     cancelled.current = false
+    setCaseDone(false)
     setPhase('shooting')
     if (track) void music.play(track)
     const ready = await waitForVideo()
@@ -207,13 +212,15 @@ export function Capture({
       notify('The camera is still waking up. Wait a second, then start again.')
       return
     }
-    const next = [...shots]
+    const next = base ? [...base] : [...shots]
+    // The countdown follows the booth setting (3s or 5s) in every layout.
+    const seq = draft.countdown
     for (const index of indices) {
       if (cancelled.current) break
       setActive(index)
-      setCount(draft.countdown)
+      setCount(seq)
       await sleep(260)
-      for (let n = draft.countdown; n > 0; n--) {
+      for (let n = seq; n > 0; n--) {
         if (cancelled.current) break
         setCount(n)
         await sleep(1000)
@@ -232,7 +239,7 @@ export function Capture({
       setFlash(true)
       window.setTimeout(() => {
         if (mounted.current) setFlash(false)
-      }, 460)
+      }, 380)
       const raw = await captureShot(index)
       if (!raw) {
         notify('The camera did not hand over a frame. Wait a second, then try again.')
@@ -241,12 +248,28 @@ export function Capture({
       }
       next[index] = await compressFrame(raw)
       setShots([...next])
-      await sleep(950)
+      // Roughly 3.5 seconds between shots in the case; a breathier gap in the
+      // classic strip booth.
+      await sleep(cdcase ? 520 : 950)
     }
     if (!mounted.current) return
     setPhase('ready')
     setActive(null)
-    if (!cancelled.current) onFinished(next)
+    if (cancelled.current) return
+    if (cdcase) {
+      // The case develops into the lace strip in place; the studio is reached
+      // through the strip's own filter / save / take-again pills.
+      setCaseDone(true)
+      return
+    }
+    onFinished(next)
+  }
+
+  const restartCase = () => {
+    setCaseDone(false)
+    setShots(['', '', '', ''])
+    setCount(draft.countdown)
+    void startShooting(['', '', '', ''])
   }
 
   const stopShooting = () => {
@@ -317,7 +340,9 @@ export function Capture({
                   ? '2×2 grid'
                   : draft.layout === 'album'
                     ? 'Album collector strip'
-                    : '1×4 vertical strip'}
+                    : draft.layout === 'cdcase'
+                      ? 'CD album case'
+                      : '1×4 vertical strip'}
             </p>
             <p className="rail-card-copy">
               {role === 'guest'
@@ -393,6 +418,10 @@ export function Capture({
                   videoRef={videoRef}
                   permission={permission}
                   ready={canShoot}
+                  shots={shots}
+                  completed={caseDone}
+                  onFilter={() => onFinished(shots)}
+                  onTakeAgain={restartCase}
                 />
               ) : (
               <div className={`vf-frame ${phase === 'shooting' ? 'is-shooting' : ''}`}>

@@ -8,7 +8,15 @@ export type FilterId =
   | 'glow'
   | 'twentyk'
   | 'faded'
-export type FrameId = 'black' | 'white' | 'lace' | 'checker'
+export type FrameId =
+  | 'black'
+  | 'white'
+  | 'lace'
+  | 'checker'
+  | 'anime'
+  | 'manga'
+  | 'sakura'
+  | 'neon'
 
 /** A song picked from the iTunes catalogue, or a local upload. */
 export type Track = {
