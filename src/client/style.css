@@ -4326,11 +4326,29 @@ input {
   margin-right: clamp(46px, 16%, 96px);
 }
 
-/* Revealed strip: the assembly shrinks to the strip so the disc stays tucked */
+/* Revealed strip: the assembly shrinks to the strip so the disc stays tucked.
+   The lace card's height is 4w - 31, so its width follows the height a laptop
+   actually has left once the page header, the action pills and the foot are
+   accounted for. That keeps filter / save image / take again above the fold. */
+.cdcase.stage-reveal {
+  --cdcase-strip-w: clamp(110px, calc((100dvh - 244px) / 4), 236px);
+  gap: 12px;
+  padding-block: 16px;
+}
+
+.cdcase.stage-reveal .cdcase-stage {
+  gap: 8px;
+  padding-block: 0;
+}
+
 .cdcase.stage-reveal .cdcase-assembly {
-  width: min(100%, 236px);
+  width: var(--cdcase-strip-w);
   max-width: 100%;
   margin-right: clamp(26px, 11%, 56px);
+}
+
+.cdcase.stage-reveal .cdcase-lyric-foot {
+  line-height: 1.1;
 }
 
 .cdcase.stage-reveal .cdcase-disc-slot {
@@ -4797,6 +4815,7 @@ input {
 .cdcase-lace {
   position: relative;
   width: 100%;
+  container-type: inline-size;
   padding: 15px 13px;
   border-radius: 5px;
   background-color: #fbf7ee;
@@ -4883,6 +4902,14 @@ input {
   font-size: 6.5px;
   letter-spacing: 0.18em;
   color: #8b7b63;
+}
+
+/* A card this narrow can only fit the footer on two cramped lines, so drop it
+   and let the four frames speak. */
+@container (max-width: 178px) {
+  .cdcase-lace-foot {
+    display: none;
+  }
 }
 
 /* Controls ---------------------------------------------------------- */
@@ -5032,7 +5059,7 @@ input {
 }
 
 .cdcase-lace.small {
-  width: min(100%, 168px);
+  width: min(100%, 168px, calc((100dvh - 250px) / 4));
   margin: 0 auto;
   padding: 11px 10px;
 }
@@ -5050,6 +5077,12 @@ input {
 }
 
 @media (max-width: 760px) {
+  /* Narrow screens carry a taller page header and wrap the pills onto two
+     rows, so the revealed strip reserves more of the viewport. */
+  .cdcase.stage-reveal {
+    --cdcase-strip-w: clamp(96px, calc((100dvh - 320px) / 4), 220px);
+  }
+
   .cdcase-disc-print,
   .cdcase-disc-track {
     width: 34%;

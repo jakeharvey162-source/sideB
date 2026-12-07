@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { Track } from '../../shared/types'
 import { filterById } from '../../shared/filters'
@@ -23,7 +22,7 @@ type Props = {
   theme: 'velvet' | 'editorial'
   demo: boolean
   onToggleDemo: () => void
-  videoRef: RefObject<HTMLVideoElement | null>
+  attachVideo: (node: HTMLVideoElement | null) => void
   permission: 'pending' | 'ready' | 'denied' | 'unsupported'
   ready: boolean
   /** The frames the shutter has taken so far (empty strings until shot). */
@@ -74,7 +73,7 @@ export function CdAlbumCase({
   theme,
   demo,
   onToggleDemo,
-  videoRef,
+  attachVideo,
   permission,
   ready,
   shots,
@@ -198,7 +197,7 @@ export function CdAlbumCase({
               <>
                 <div className="cdcase-viewfinder">
                   <video
-                    ref={videoRef}
+                    ref={attachVideo}
                     className={`cdcase-video ${permission !== 'ready' || demo ? 'is-hidden' : ''}`}
                     style={{ filter: liveCss }}
                     autoPlay

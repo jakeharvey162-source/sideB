@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { music } from '../lib/audio'
 import { demoPortrait } from '../lib/demo'
 import { POSE_PROMPTS, type Draft } from '../lib/draft'
@@ -53,6 +53,20 @@ export function Capture({
   const streamRef = useRef<MediaStream | null>(null)
   const cancelled = useRef(false)
   const mounted = useRef(true)
+
+  // The case unmounts the viewfinder while the strip is revealed, so the video
+  // element comes back as a fresh node after "take again". Re-attach the live
+  // stream whenever that node mounts, otherwise the preview stays black and
+  // the shutter has no frames to grab.
+  const attachVideo = useCallback((node: HTMLVideoElement | null) => {
+    videoRef.current = node
+    if (!node) return
+    const stream = streamRef.current
+    if (stream && node.srcObject !== stream) {
+      node.srcObject = stream
+      void node.play().catch(() => undefined)
+    }
+  }, [])
 
   const indices = useMemo(
     () => (retakeIndex !== null ? [retakeIndex] : [0, 1, 2, 3]),
@@ -415,7 +429,7 @@ export function Capture({
                   theme={draft.theme}
                   demo={demo}
                   onToggleDemo={() => setDemo((d) => !d)}
-                  videoRef={videoRef}
+                  attachVideo={attachVideo}
                   permission={permission}
                   ready={canShoot}
                   shots={shots}
@@ -426,7 +440,7 @@ export function Capture({
               ) : (
               <div className={`vf-frame ${phase === 'shooting' ? 'is-shooting' : ''}`}>
                 <video
-                  ref={videoRef}
+                  ref={attachVideo}
                   className={`vf-video ${demo || permission !== 'ready' ? 'is-hidden' : ''}`}
                   style={{ filter: liveCss }}
                   autoPlay
