@@ -810,6 +810,64 @@ input {
   white-space: nowrap;
 }
 
+/* Face Paint AR Mirror Drawer */
+
+.face-paint-screen {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 11, 11, 0.95);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.face-paint-split {
+  display: flex;
+  width: 100%;
+  max-width: 1200px;
+  gap: 24px;
+}
+
+.face-paint-mirror {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.face-paint-mirror video {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.face-paint-template {
+  flex: 1;
+  background: #0b0b0b;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  color: #f6f4ef;
+}
+
+.face-paint-template p {
+  margin: 8px 0;
+  font-size: 12px;
+}
+
+@media (max-width: 768px) {
+  .face-paint-split {
+    flex-direction: column;
+  }
+}
+
 /* themes */
 
 .themes {
@@ -1741,6 +1799,10 @@ input {
   font-size: 14px;
   text-transform: none;
   letter-spacing: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ghost-list {
@@ -2266,6 +2328,18 @@ input {
   letter-spacing: 0.02em;
 }
 
+.live-tip {
+  margin: 0;
+  padding: 10px 11px;
+  color: #6b4a12;
+  background: rgba(196, 142, 40, 0.12);
+  border-left: 2px solid #b98024;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+}
+
 .live-status {
   display: flex;
   align-items: center;
@@ -2289,41 +2363,62 @@ input {
 }
 
 @media (max-width: 980px) {
+  /* One column from tablet portrait down. The controls come first so the
+     room link and shutter are reachable without scrolling past a tall
+     camera stage; the stage itself stays full width underneath. */
   .live-grid {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    align-items: stretch;
+  }
+
+  .live-stage {
+    order: 0;
+    width: 100%;
   }
 
   .live-panel {
-    max-width: 560px;
+    order: 1;
+    width: 100%;
+    max-width: none;
+    padding-top: 0;
+  }
+
+  .live-panel .cta.large,
+  .live-panel .quiet {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
   }
 }
 
 @media (max-width: 680px) {
-  .filter-bar {
-    flex-wrap: wrap;
-  }
   .filter-bar.standalone {
     display: none;
   }
-  .live-room {
-    padding-top: 12px;
-  }
-
+  /* One column: the room controls come first, the blended camera below.
+     A row here squeezed both children and made the preview unreadable. */
   .live-grid {
     display: flex;
-    flex-direction: row;
-    gap: 18px;
+    flex-direction: column;
+    gap: 20px;
     align-items: stretch;
-  }
-
-  .live-panel {
-    order: -1;
-    width: 100%;
-    max-width: none;
+    margin-top: 18px;
   }
 
   .live-stage {
+    order: 0;
     width: 100%;
+    grid-template-columns: 1fr;
+  }
+
+  .live-panel {
+    order: 1;
+    width: 100%;
+    max-width: none;
+    padding-top: 0;
+    gap: 12px;
   }
 
   .live-panel h2,
@@ -2331,8 +2426,8 @@ input {
     display: none;
   }
 
-  .live-stage {
-    grid-template-columns: 1fr;
+  .live-blend {
+    aspect-ratio: 4 / 5;
   }
 
   .live-feed {
@@ -2343,9 +2438,40 @@ input {
     bottom: 8px;
   }
 
+  .live-panel .cta.large,
+  .live-panel .quiet {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
+  }
+
+  .live-status {
+    font-size: 9px;
+  }
+
+  .live-link-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .live-link-row input {
+    flex: 1 1 100%;
+    font-size: 11px;
+    padding: 11px 12px;
+  }
+
+  .live-link-row .cta {
+    width: 100%;
+  }
+
   .coop-live-note {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .coop-live-note .pill {
+    width: 100%;
+    justify-content: center;
   }
 }
 
@@ -3238,11 +3364,6 @@ input {
   .sent-grid {
     grid-template-columns: 1fr;
   }
-
-  .sent-preview {
-    position: static;
-    order: -1;
-  }
 }
 
 @media (max-width: 860px) {
@@ -3283,21 +3404,24 @@ input {
     position: static;
     flex-direction: row;
     align-items: center;
+    justify-content: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
   }
 
   .ghost-head {
     flex: 0 0 auto;
-    min-width: 70px;
+    min-width: 0;
+    max-width: 96px;
   }
 
+  /* Four fixed-size reference frames, kept together as a cluster instead of
+     stretching one thumbnail per grid column. */
   .ghost-list {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 64px));
     gap: 5px;
-    flex: 1;
-    min-width: 0;
+    flex: 0 0 auto;
   }
 
   .ghost-thumb {
@@ -3674,6 +3798,30 @@ input {
 .music-tabs button.on {
   background: var(--ink);
   color: var(--cream);
+}
+
+/* These two shipped without a rule, so they inherited 15px body text and
+   squeezed the tab row. Give them the house mono caption treatment. */
+.music-tabs {
+  flex-wrap: wrap;
+}
+
+.music-tab-note {
+  margin-left: auto;
+  align-self: center;
+  padding: 6px 6px 6px 10px;
+  font-family: var(--mono);
+  font-size: 7.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.shelf-count {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
 }
 
 .shelf-hint {
@@ -5298,4 +5446,577 @@ input {
 
 .live-blend .vf-video.is-hidden {
   display: none;
+}
+
+/* ------------------------------------------------------------------
+   Responsive hardening · phones, tablets and small laptops
+   Every rule below is scoped to a max-width, so the desktop composition
+   above keeps its exact layout, type scale and spacing.
+   ------------------------------------------------------------------ */
+
+/* Decorative discs may bleed past the page edge; the page itself must
+   never scroll sideways. `clip` (not `hidden`) keeps sticky working. */
+#root {
+  overflow-x: clip;
+}
+
+@media (max-width: 1180px) {
+  /* The rotated vinyl used to poke past the viewport once the page padding
+     got tight; keep it inside without shrinking the desktop artwork. */
+  .hero-disc {
+    right: -6px;
+  }
+
+  /* A 3:4 camera stage taller than the window pushes the look bar and the
+     shutter out of reach on tablets and small laptops. */
+  .live-blend {
+    max-height: 78dvh;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 1024px) {
+  .live-grid {
+    gap: clamp(18px, 2.6vw, 30px);
+  }
+
+  .live-panel h2 {
+    font-size: clamp(30px, 3.8vw, 44px);
+  }
+}
+
+@media (max-width: 980px) {
+  /* The two-column live room becomes one column below 980px; give it the
+     same breathing room the rest of the app has instead of edge-to-edge. */
+  .live-panel {
+    max-width: none;
+  }
+
+  .live-copy {
+    max-width: 62ch;
+  }
+}
+
+@media (max-width: 760px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Fixed backgrounds repaint on every scroll frame on Android and cause
+     visible jank; the curtain still reads as velvet when it scrolls. */
+  .app.theme-velvet {
+    background-attachment: scroll;
+  }
+
+  /* Touch targets: the desktop sizes are tuned for a mouse. */
+  .cta {
+    min-height: 46px;
+  }
+
+  .cta.large {
+    min-height: 50px;
+  }
+
+  .cta.small {
+    min-height: 42px;
+  }
+
+  .quiet {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 9px;
+  }
+
+  .pill,
+  .sound-toggle,
+  .theme-tag,
+  .track-chip,
+  .filter-pill {
+    min-height: 40px;
+  }
+
+  .pill,
+  .filter-pill {
+    padding-inline: 14px;
+  }
+
+  .filter-pill {
+    font-size: 9px;
+  }
+
+  .filter-bar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .seg button {
+    min-height: 40px;
+    padding-inline: 18px;
+  }
+
+  .music-tabs button,
+  .shelf-filter-row button[role='tab'],
+  .shelf-list-toggle button,
+  .frame-tile,
+  .filter-tile {
+    min-height: 40px;
+  }
+
+  .upload-btn {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
+
+  .back-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .field input {
+    padding: 11px 12px;
+  }
+
+  .music-search input,
+  .share-row input {
+    font-size: 16px;
+  }
+
+  .live-link-row input {
+    min-height: 40px;
+  }
+
+  .preview-canvas {
+    width: min(300px, 100%);
+  }
+
+  .preview-stage.zoom .preview-canvas {
+    width: min(420px, 100%);
+  }
+
+  /* The filter/theme tiles carry tiny uppercase notes; keep the note but
+     make the tappable name readable. */
+  .filter-label {
+    font-size: 15px;
+  }
+
+  .filter-note {
+    font-size: 7.5px;
+  }
+
+  .retake-thumb span {
+    font-size: 7px;
+  }
+
+  .result-actions .cta {
+    min-height: 52px;
+  }
+
+  .dispenser {
+    width: 100%;
+  }
+
+  .toast {
+    max-width: calc(100vw - 28px);
+    padding: 12px 16px;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 620px) {
+  .screen {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+    padding-bottom: calc(46px + env(safe-area-inset-bottom));
+  }
+
+  /* Hero: centre the strip, tuck the disc behind it and stack the caption
+     under the strip instead of rotating it into the margin. */
+  .hero {
+    padding-top: 26px;
+    gap: 22px;
+  }
+
+  .hero-stage {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 0;
+    padding-left: 0;
+  }
+
+  .hero-disc {
+    top: -8px;
+    left: auto;
+    right: 0;
+    width: min(148px, 40vw);
+  }
+
+  .hero-strip-wrap {
+    width: min(188px, 52vw);
+    margin-left: 0;
+  }
+
+  .hero-strip-caption {
+    position: static;
+    margin-top: 2px;
+    text-align: center;
+  }
+
+  .hero-actions {
+    gap: 18px;
+  }
+
+  .hero-actions .cta.large {
+    width: 100%;
+  }
+
+  /* The sticky start bar keeps its job but drops to one line + button so it
+     stops eating a quarter of the phone viewport. */
+  .start-bar {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .start-summary .micro-label {
+    display: none;
+  }
+
+  .start-summary p {
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .start-bar .cta.large {
+    width: 100%;
+  }
+
+  .booth-header {
+    gap: 10px;
+  }
+
+  .booth-title h1 {
+    font-size: 24px;
+  }
+
+  .live-panel {
+    gap: 12px;
+  }
+
+  .live-status {
+    font-size: 9px;
+  }
+
+  .live-blend .live-tag {
+    font-size: 7px;
+    padding: 3px 7px;
+  }
+
+  .studio-grid {
+    gap: 22px;
+  }
+
+  .sent-copy h1 {
+    font-size: clamp(34px, 10.5vw, 46px);
+  }
+
+  .sent-preview .preview-canvas {
+    width: min(260px, 100%);
+  }
+
+  .filter-grid {
+    gap: 7px;
+  }
+
+  .control-head h2 {
+    font-size: 22px;
+  }
+
+  .music-tab-note {
+    flex: 1 1 100%;
+    padding: 4px 8px 2px;
+  }
+
+  .shelf-hint {
+    display: none;
+  }
+
+  .shelf-actions {
+    gap: 10px;
+  }
+
+  .shelf-group-copy {
+    display: none;
+  }
+
+  .shooting-bar {
+    align-items: center;
+  }
+
+  /* Result: keep the print as the hero but let the buttons come sooner. */
+  .machine-face {
+    padding: 18px 14px 22px;
+  }
+
+  .result-meta {
+    gap: 8px;
+    font-size: 7.5px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero h1 {
+    font-size: clamp(42px, 12.4vw, 54px);
+  }
+
+  .theme-card {
+    grid-template-columns: 66px minmax(0, 1fr) 14px;
+    gap: 10px;
+  }
+
+  .theme-preview {
+    height: 66px;
+  }
+
+  .tp-serif {
+    font-size: 28px;
+  }
+
+  .theme-name {
+    font-size: 19px;
+  }
+
+  .permission-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .permission-actions .cta,
+  .permission-actions .quiet {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .shooting-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .shooting-bar .quiet {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .share-row {
+    flex-direction: column;
+  }
+
+  .share-row .cta {
+    width: 100%;
+  }
+
+  .sent-copy h1 {
+    font-size: clamp(34px, 11vw, 44px);
+  }
+
+  .hero-thumbs {
+    flex-wrap: wrap;
+  }
+
+  .filter-bar-grain {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  /* Co-op guest: the host's reference frames were squeezed into a 31px-wide
+     row on phones, and the city label ran underneath the first thumbnail.
+     Give the head its own line, then four full-width frames, then the toggle. */
+  .stage-wrap > .ghost-col {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .ghost-col .ghost-head {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+    max-width: none;
+  }
+
+  .ghost-head span:last-child {
+    font-size: 13px;
+  }
+
+  .ghost-col .ghost-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  /* A fluid 3:4 frame inside an auto-sized grid row resolves against the
+     photo's intrinsic height, so the row collapsed to 66px and the frames
+     spilled over the toggle. Give them a definite height instead. */
+  .ghost-col .ghost-thumb {
+    max-width: none;
+    aspect-ratio: auto;
+    height: 96px;
+  }
+
+  .ghost-col .pill {
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: 9px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Responsive: live room, studio preview, share screen
+   Each of these three screens is stated once per breakpoint here, instead
+   of being restated in every later block.
+   ------------------------------------------------------------------ */
+
+@media (max-width: 1180px) {
+  /* The room is no longer capped by its 1180px shell, so it takes the same
+     page gutter as every other screen. */
+  .live-room {
+    padding-left: clamp(14px, 3vw, 26px);
+    padding-right: clamp(14px, 3vw, 26px);
+  }
+}
+
+@media (max-width: 980px) {
+  /* Studio + share: one page scroll instead of a nested preview scroller,
+     with the share link before the preview. */
+  .preview-stage {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .sent-preview {
+    position: static;
+    order: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .preview-stage {
+    padding: 14px;
+  }
+}
+
+/* Below 620px `.screen` sets its own 16px top padding, so the room's
+   tighter 12px only ever applied in this band. */
+@media (min-width: 621px) and (max-width: 680px) {
+  .live-room {
+    padding-top: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  /* Notches and rounded corners: the room's gutters respect safe areas. */
+  .live-room {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+}
+
+/* ------------------------------------------------------------------
+   Android live room — camera on top, scrollable look bar, stacked actions
+   Stated last so it wins over the older per-screen blocks above.
+   ------------------------------------------------------------------ */
+
+@media (max-width: 980px) {
+  /* Order in the single column: full-width camera, look bar, then controls. */
+  .live-grid > .live-stage {
+    order: 0;
+  }
+
+  .live-grid > .live-panel {
+    order: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  /* The stage was one black card with `overflow: hidden`, so on a phone the
+     look bar was cropped to the card edge and the viewfinder sat inside its
+     2px padding. Split them into two full-width blocks instead. */
+  .live-stage {
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    border-radius: 0;
+    overflow: visible;
+    gap: 10px;
+  }
+
+  .live-stage .live-blend {
+    width: 100%;
+    min-height: 300px;
+    aspect-ratio: 4 / 5;
+    border-radius: 6px;
+    margin-inline: 0;
+    box-shadow: 0 24px 46px -28px rgba(20, 12, 8, 0.6);
+  }
+
+  /* Full-width, horizontally scrollable pills with side padding, so
+     ORIGINAL … VINTAGE are never cut off at the screen edge. */
+  .live-stage .filter-bar {
+    width: 100%;
+    margin-top: 0;
+    padding: 8px 12px;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .live-stage .filter-bar .micro-label {
+    flex: 0 0 auto;
+  }
+
+  .live-stage .filter-pill {
+    flex: 0 0 auto;
+    min-height: 40px;
+  }
+
+  /* One thumb, full-width, 48px tall — nothing wraps into a cramped column. */
+  .live-panel .cta.large,
+  .live-panel .quiet,
+  .live-panel .pill {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .live-status {
+    font-size: 10px;
+    line-height: 1.6;
+  }
+
+  .live-tip,
+  .live-error {
+    font-size: 9.5px;
+    line-height: 1.6;
+  }
+
+  .live-link-row {
+    flex-wrap: wrap;
+  }
+
+  .live-link-row .cta {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+  }
 }

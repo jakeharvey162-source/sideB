@@ -85,6 +85,14 @@ export const FILTERS: FilterSpec[] = [
     grain: true,
     frame: 'lace',
   },
+  {
+    id: 'face-paint',
+    label: 'Face Paint',
+    note: 'AR mirror filter',
+    css: 'none',
+    ctx: 'none',
+    grain: false,
+  },
 ]
 
 export type FilterKey = (typeof FILTERS)[number]['id']

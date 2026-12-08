@@ -6,6 +6,7 @@ import { compressFrame, bakeFrame } from '../lib/image'
 import { FILTER_OPTIONS, filterById, GRAIN_FILTERS } from '../../shared/filters'
 import { Lyrics, SoundToggle, ThemeTag, Vinyl } from './bits'
 import { CdAlbumCase } from './CdAlbumCase'
+import { FacePaint } from './FacePaint'
 
 type Permission = 'pending' | 'ready' | 'denied' | 'unsupported'
 
@@ -436,6 +437,12 @@ export function Capture({
                   completed={caseDone}
                   onFilter={() => onFinished(shots)}
                   onTakeAgain={restartCase}
+                />
+              ) : draft.filter === 'face-paint' ? (
+                <FacePaint
+                  videoRef={videoRef}
+                  onFacePainted={() => notify('Face paint baked into capture.')}
+                  onCancel={() => onChange({ filter: 'original' })}
                 />
               ) : (
               <div className={`vf-frame ${phase === 'shooting' ? 'is-shooting' : ''}`}>

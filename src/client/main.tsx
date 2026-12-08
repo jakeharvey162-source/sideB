@@ -298,6 +298,8 @@ function App() {
           showDate: draft.showDate,
           showCities: draft.showCities,
           showGrain: draft.showGrain,
+          partnerMaskDataUrl: draft.partnerMaskDataUrl,
+          surpriseReveal: draft.surpriseReveal,
           posesA: [],
           posesB: [],
           createdAt: now,

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Draft } from '../lib/draft'
 import { FILTER_OPTIONS, filterById } from '../../shared/filters'
+import { FacePaint } from './FacePaint'
 
 type PeerCall = {
   answer: (stream: MediaStream) => void
+  peerConnection?: RTCPeerConnection
   on: {
     (event: 'stream', cb: (stream: MediaStream) => void): void
     (event: 'close', cb: () => void): void
@@ -107,10 +109,11 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const [remotePlaying, setRemotePlaying] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [error, setError] = useState('')
+  const [cameraBlocked, setCameraBlocked] = useState(false)
   const [copied, setCopied] = useState(false)
   const [flash, setFlash] = useState(false)
   const [filter, setFilter] = useState(draft.filter ?? 'original')
-  const [micMuted, setMicMuted] = useState(false)
+  const [micMuted, setMicMuted] = useState(true)
   const [guestCount, setGuestCount] = useState(0)
   const [remoteStreams, setRemoteStreams] = useState<MediaStream[]>([])
   const [backgrounded, setBackgrounded] = useState(false)
@@ -118,6 +121,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const micRef = useRef<MediaStream | null>(null)
   const remoteStreamRef = useRef<MediaStream | null>(null)
   const peerRef = useRef<PeerInstance | null>(null)
   const reconnectRef = useRef<number | null>(null)
@@ -131,18 +135,48 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     peerRef.current = null
     streamRef.current?.getTracks().forEach((track) => track.stop())
     streamRef.current = null
+    micRef.current?.getTracks().forEach((track) => track.stop())
+    micRef.current = null
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
     remoteStreamRef.current = null
     if (localRef.current) localRef.current.srcObject = null
     if (remoteRef.current) remoteRef.current.srcObject = null
   }
 
-  const toggleMic = () => {
-    const nextMuted = !micMuted
-    setMicMuted(nextMuted)
-    streamRef.current?.getAudioTracks().forEach((track) => {
-      track.enabled = !nextMuted
-    })
+  // The microphone is requested on its own, only when the mic button is
+  // tapped. Asking for audio and video together is what makes Android Chrome
+  // report "Camera blocked" when the mic permission is refused.
+  const toggleMic = async () => {
+    const current = streamRef.current
+    if (!micMuted) {
+      setMicMuted(true)
+      current?.getAudioTracks().forEach((track) => {
+        track.enabled = false
+      })
+      return
+    }
+    let track = current?.getAudioTracks()[0]
+    if (!track) {
+      try {
+        const mic = await navigator.mediaDevices.getUserMedia({ audio: true })
+        micRef.current = mic
+        track = mic.getAudioTracks()[0]
+        if (track && current) {
+          current.addTrack(track)
+          // A call that is already open needs the track attached by hand;
+          // guests who join later get it with the stream they are answered.
+          const connection = callRef.current?.peerConnection
+          if (connection) connection.addTrack(track, current)
+        }
+        setMicMuted(!track)
+        notify('Mic is live — your person can hear you.')
+      } catch {
+        notify('Mic blocked — allow the microphone, then tap again.')
+      }
+      return
+    }
+    track.enabled = true
+    setMicMuted(false)
   }
 
   const attachRemote = (stream: MediaStream) => {
@@ -257,23 +291,33 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
 
   const startCamera = async () => {
     setCameraReady(false)
+    setCameraBlocked(false)
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         setStatus('This browser cannot open a camera.')
         return
       }
+      // Release the previous camera before asking again — Android Chrome
+      // refuses a second stream while the first one still holds the lens.
+      streamRef.current?.getVideoTracks().forEach((track) => track.stop())
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
           width: { ideal: 1280 },
           height: { ideal: 960 },
         },
-        audio: true,
+        audio: false,
+      })
+      // Retrying the camera must not throw away a mic the user already gave us.
+      micRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = !micMuted
+        stream.addTrack(track)
       })
       streamRef.current = stream
+      setMicMuted(stream.getAudioTracks().length === 0)
       if (localRef.current) {
         localRef.current.srcObject = stream
-        await localRef.current.play().catch(() => undefined)
+        void localRef.current.play().catch(() => undefined)
       }
       setCameraReady(true)
       if (invitedRoom) {
@@ -284,7 +328,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       }
     } catch {
       setCameraReady(false)
-      setStatus('Camera blocked — allow access, then try again.')
+      setCameraBlocked(true)
+      setStatus('Camera blocked — allow access, then tap Retry camera.')
     }
   }
 
@@ -613,6 +658,13 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
               </button>
             ))}
           </div>
+        {filter === 'face-paint' && (
+          <FacePaint
+            videoRef={localRef}
+            onFacePainted={() => notify('Face paint captured.')}
+            onCancel={() => setFilter('original')}
+          />
+        )}
         </div>
 
         <aside className="live-panel">
@@ -637,15 +689,6 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
               >
                 Create a live room
               </button>
-              {!cameraReady && (
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => void startCamera()}
-                >
-                  Retry camera
-                </button>
-              )}
             </>
           ) : (
             <div className="live-invite">
@@ -669,14 +712,21 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
             )}
           </p>
 
+          {cameraBlocked && (
+            <p className="live-tip" role="alert">
+              Tap the lock / tune icon in your browser address bar → Permissions
+              → Allow camera, then tap Retry camera.
+            </p>
+          )}
+
           <button
             type="button"
-            className={`pill ${micMuted ? 'on' : ''}`}
-            onClick={toggleMic}
-            aria-pressed={micMuted}
-            aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+            className={`pill ${!micMuted ? 'on' : ''}`}
+            onClick={() => void toggleMic()}
+            aria-pressed={!micMuted}
+            aria-label={micMuted ? 'Turn on the microphone' : 'Mute microphone'}
           >
-            {micMuted ? '🔇 Mic muted' : '🎤 Mic live'}
+            {micMuted ? '🔇 Mic off — tap for sound' : '🎤 Mic live'}
           </button>
 
           {error && (
@@ -704,6 +754,15 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
           >
             Take a picture
           </button>
+          {!cameraReady && (
+            <button
+              type="button"
+              className="quiet retry-camera"
+              onClick={() => void startCamera()}
+            >
+              Retry camera
+            </button>
+          )}
           <button type="button" className="quiet" onClick={onClose}>
             Leave live room
           </button>

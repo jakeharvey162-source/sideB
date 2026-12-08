@@ -135,6 +135,8 @@ export function readDraft(value: unknown): BoothDraft | null {
     showDate: body.showDate,
     showCities: body.showCities,
     showGrain: body.showGrain ?? true,
+    partnerMaskDataUrl: '',
+    surpriseReveal: false,
     posesA,
   }
 }
@@ -194,5 +196,7 @@ export function isBooth(value: unknown): value is Booth {
   if (!oneOf(booth.frame, FRAMES)) return false
   if (!posesOf(booth.posesA)) return false
   if (!Array.isArray(booth.posesB) || booth.posesB.length > 4) return false
+  if (typeof booth.partnerMaskDataUrl !== 'string') return false
+  if (typeof booth.surpriseReveal !== 'boolean') return false
   return true
 }

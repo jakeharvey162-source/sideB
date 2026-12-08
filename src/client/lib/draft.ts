@@ -25,6 +25,8 @@ export type Draft = {
   showCities: boolean
   showGrain: boolean
   countdown: 3 | 5
+  partnerMaskDataUrl: string
+  surpriseReveal: boolean
 }
 
 export const DEFAULT_DRAFT: Draft = {
@@ -42,6 +44,8 @@ export const DEFAULT_DRAFT: Draft = {
   showCities: true,
   showGrain: true,
   countdown: 5,
+  partnerMaskDataUrl: '',
+  surpriseReveal: false,
 }
 
 export const FILTER_OPTIONS: {
@@ -107,6 +111,8 @@ export function draftFromBooth(booth: Booth): Draft {
     showGrain:
       booth.showGrain === undefined ? true : booth.showGrain,
     countdown: 5,
+    partnerMaskDataUrl: booth.partnerMaskDataUrl || '',
+    surpriseReveal: booth.surpriseReveal || false,
   }
 }
 

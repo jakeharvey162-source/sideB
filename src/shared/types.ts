@@ -8,6 +8,7 @@ export type FilterId =
   | 'glow'
   | 'twentyk'
   | 'faded'
+  | 'face-paint'
 export type FrameId =
   | 'black'
   | 'white'
@@ -46,6 +47,8 @@ export type Booth = {
   showDate: boolean
   showCities: boolean
   showGrain: boolean
+  partnerMaskDataUrl: string
+  surpriseReveal: boolean
   posesA: string[]
   posesB: string[]
   createdAt: number
