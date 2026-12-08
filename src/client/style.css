@@ -919,9 +919,33 @@ input {
   color: #f6f4ef;
 }
 
+/* The mirror and the stroke surface share one box. Without this the stroke
+   canvas rendered underneath the mirror, so the face could never be touched. */
+.face-paint-stage {
+  position: relative;
+  width: 100%;
+  line-height: 0;
+}
+
+.face-paint-main-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .face-paint-paint-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
   /* A finger stroke must paint, not scroll the drawer */
   touch-action: none;
+}
+
+/* Face-space layers: drawn by the mirror loop, never shown on their own. */
+.face-paint-layer {
+  display: none;
 }
 
 .face-group-toggle {

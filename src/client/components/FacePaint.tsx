@@ -64,6 +64,83 @@ const clipToFace = (
   return box
 }
 
+/**
+ * Paint lives in face space. Each layer is a square canvas covering the face
+ * and a little room around it for hats and antlers, and every frame it is
+ * mapped back onto the live face box — so a stroke stays on the cheek while
+ * the head moves, instead of drying on a screen pixel.
+ */
+const FACE_UV = 512
+const FACE_UV_W = 3.2
+const FACE_UV_H = 3.8
+
+type Box = ReturnType<typeof faceBox>
+
+/** Where a face-space layer lands on the frame, for a given face box. */
+const faceRect = (box: Box) => ({
+  x: box.cx - box.rx * (FACE_UV_W / 2),
+  y: box.cy - box.ry * (FACE_UV_H / 2),
+  w: box.rx * FACE_UV_W,
+  h: box.ry * FACE_UV_H,
+})
+
+/** Mirror pixels → face space, for the face the stroke belongs to. */
+const toFaceSpace = (x: number, y: number, box: Box) => {
+  const rect = faceRect(box)
+  return {
+    x: ((x - rect.x) / rect.w) * FACE_UV,
+    y: ((y - rect.y) / rect.h) * FACE_UV,
+  }
+}
+
+/** Landmarks → face space, so stencils stay where the face is. */
+const faceToFaceSpace = (face: Landmark[], w: number, h: number) => {
+  const rect = faceRect(faceBox(face, w, h))
+  return face.map((point) => ({
+    x: ((point.x * w - rect.x) / rect.w) * FACE_UV,
+    y: ((point.y * h - rect.y) / rect.h) * FACE_UV,
+  }))
+}
+
+/** A stand-in face for the moment before tracking finds anyone. */
+const idleBox = (w: number, h: number): Box => {
+  const cx = w / 2
+  const cy = h / 2
+  const rx = Math.max(26, w * 0.17)
+  const ry = Math.max(30, h * 0.24)
+  return {
+    cx,
+    cy,
+    rx,
+    ry,
+    forehead: { x: cx, y: cy - ry },
+    chin: { x: cx, y: cy + ry },
+    left: { x: cx - rx, y: cy },
+    right: { x: cx + rx, y: cy },
+  }
+}
+
+/**
+ * Which face box a layer is drawn against. Face 2 with nobody beside you gets
+ * a box next to face 1, so its paint does not land on the first person.
+ */
+const layerBox = (
+  layer: 0 | 1,
+  faces: Landmark[][],
+  primary: Landmark[],
+  w: number,
+  h: number,
+): Box => {
+  const own = layer === 1 ? faces[1] : primary
+  if (own && own.length) return faceBox(own, w, h)
+  const first = primary.length ? primary : faces[0]
+  if (layer === 1 && first && first.length) {
+    const box = faceBox(first, w, h)
+    return { ...box, cx: box.cx + box.rx * 2.2 }
+  }
+  return idleBox(w, h)
+}
+
 // Original artwork only: no licensed characters or logos. The Christmas set is
 // seasonal motifs; the superhero set is generic web, star and bolt shapes.
 const TEMPLATES: FaceTemplate[] = [
@@ -428,6 +505,9 @@ export function FacePaint({
   // The drawer's own <video>. Sharing the parent's ref would null it out for
   // the live room the moment this drawer unmounted.
   const videoEl = useRef<HTMLVideoElement>(null)
+  // Transparent surface laid exactly on the mirror: it takes the strokes and
+  // is never drawn into, so the painter always has the face under the finger.
+  const overlayRef = useRef<HTMLCanvasElement>(null)
 
   // Face tracking state
   const [faceLandmarks, setFaceLandmarks] = useState<any[]>([])
@@ -460,7 +540,7 @@ export function FacePaint({
   const activeFaceRef = useRef<0 | 1>(0)
   const groupModeRef = useRef(false)
 
-    // Mirror the parent's camera stream into the drawer's own video element.
+  // Mirror the parent's camera stream into the drawer's own video element.
   useEffect(() => {
     let tries = 0
     let timer: number | undefined
@@ -580,40 +660,41 @@ export function FacePaint({
     if (!mainCtx) return
     ctxRef.current = mainCtx
 
-    // Paint canvas - where user draws, sits on top of video
+    // The paint layers are face space, so they keep one fixed size for good;
+    // the frame size belongs to the mirror alone.
     const paintCanvas = paintCanvasRef.current
-    if (!paintCanvas) return
-
-    const paintCtx = paintCanvas.getContext('2d')
-    if (!paintCtx) return
-    paintCtxRef.current = paintCtx
+    if (paintCanvas) {
+      paintCanvas.width = FACE_UV
+      paintCanvas.height = FACE_UV
+      paintCtxRef.current = paintCanvas.getContext('2d')
+    }
 
     // Second face layer, mounted only while group mode is on
     const paint2Canvas = paint2CanvasRef.current
-    const paint2Ctx = paint2Canvas?.getContext('2d') ?? null
-    paint2CtxRef.current = paint2Ctx
-
-    // Set both canvas sizes to match video
-    const video = videoEl.current
-    if (video && video.videoWidth > 0) {
-      mainCanvas.width = video.videoWidth
-      mainCanvas.height = video.videoHeight
-      paintCanvas.width = video.videoWidth
-      paintCanvas.height = video.videoHeight
+    if (paint2Canvas) {
+      paint2Canvas.width = FACE_UV
+      paint2Canvas.height = FACE_UV
     }
+    paint2CtxRef.current = paint2Canvas?.getContext('2d') ?? null
   }, [videoRef])
 
-  // Drawing function on paint canvas
+  // Coordinates arrive in face space, so a stroke stays on the face. The
+  // brush slider is in mirror pixels; face space is wider than it is tall, so
+  // the radii are converted separately and the dot still looks round.
   const drawOnPaint = useCallback(
-    (x: number, y: number, layer: 0 | 1) => {
+    (x: number, y: number, layer: 0 | 1, box: Box) => {
       const paintCtx =
         layer === 1 ? paint2CtxRef.current : paintCtxRef.current
       if (!paintCtx) return
 
+      const rect = faceRect(box)
+      const radiusX = Math.max(0.6, (brushSize * FACE_UV) / rect.w)
+      const radiusY = Math.max(0.6, (brushSize * FACE_UV) / rect.h)
+
       if (tool === 'eraser') {
         paintCtx.globalCompositeOperation = 'destination-out'
         paintCtx.beginPath()
-        paintCtx.arc(x, y, brushSize, 0, Math.PI * 2)
+        paintCtx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2)
         paintCtx.fill()
         paintCtx.globalCompositeOperation = 'source-over'
       } else {
@@ -623,10 +704,12 @@ export function FacePaint({
           // Airbrush: draw with low opacity multiple times
           for (let i = 0; i < 5; i++) {
             paintCtx.beginPath()
-            paintCtx.arc(
-              x + (Math.random() - 0.5) * brushSize * 2,
-              y + (Math.random() - 0.5) * brushSize * 2,
-              brushSize * 0.5,
+            paintCtx.ellipse(
+              x + (Math.random() - 0.5) * radiusX * 2,
+              y + (Math.random() - 0.5) * radiusY * 2,
+              radiusX * 0.5,
+              radiusY * 0.5,
+              0,
               0,
               Math.PI * 2
             )
@@ -634,7 +717,7 @@ export function FacePaint({
           }
         } else {
           paintCtx.beginPath()
-          paintCtx.arc(x, y, brushSize, 0, Math.PI * 2)
+          paintCtx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2)
           paintCtx.fill()
         }
         paintCtx.globalAlpha = 1
@@ -646,7 +729,7 @@ export function FacePaint({
   // Which detected face is under a point on the canvas, if any.
   const faceAtPoint = useCallback(
     (x: number, y: number) => {
-      const canvas = paintCanvasRef.current
+      const canvas = canvasRef.current
       if (!canvas?.width || !canvas.height) return null
       const limit = groupMode ? Math.min(2, faces.length) : 1
       for (let index = 0; index < limit; index += 1) {
@@ -666,13 +749,11 @@ export function FacePaint({
   const handlePaintPointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       const canvas = e.currentTarget
-      if (!canvas) return
-
       const rect = canvas.getBoundingClientRect()
-      const scaleX = canvas.width / rect.width
-      const scaleY = canvas.height / rect.height
-      const x = (e.clientX - rect.left) * scaleX
-      const y = (e.clientY - rect.top) * scaleY
+      if (!rect.width || !rect.height) return
+
+      const x = (e.clientX - rect.left) * (canvas.width / rect.width)
+      const y = (e.clientY - rect.top) * (canvas.height / rect.height)
 
       // In group mode the face under the finger owns the stroke.
       const hit = faceAtPoint(x, y)
@@ -685,11 +766,9 @@ export function FacePaint({
 
       // Save current state of that layer for undo
       const ctx = layer === 1 ? paint2CtxRef.current : paintCtxRef.current
-      const layerCanvas =
-        layer === 1 ? paint2CanvasRef.current : paintCanvasRef.current
-      if (ctx && layerCanvas) {
+      if (ctx) {
         const stack = undoStackRef.current[layer]
-        stack.push(ctx.getImageData(0, 0, layerCanvas.width, layerCanvas.height))
+        stack.push(ctx.getImageData(0, 0, FACE_UV, FACE_UV))
         if (stack.length > 40) stack.shift()
         redoStackRef.current[layer] = []
         setCanRedo(false)
@@ -697,18 +776,26 @@ export function FacePaint({
         else setCanUndo(true)
       }
 
-      // Start drawing
+      // Start drawing, in the space of the face under the finger
+      const box = layerBox(
+        layer,
+        faces,
+        faceLandmarks,
+        canvas.width,
+        canvas.height,
+      )
+      const point = toFaceSpace(x, y, box)
       isDrawingRef.current = true
-      lastPointRef.current = { x, y }
+      lastPointRef.current = point
       try {
         e.currentTarget.setPointerCapture(e.pointerId)
       } catch {
         // Older browsers without pointer capture still fire move events.
       }
 
-      drawOnPaint(x, y, layer)
+      drawOnPaint(point.x, point.y, layer, box)
     },
-    [activeFace, drawOnPaint, faceAtPoint, groupMode],
+    [activeFace, drawOnPaint, faceAtPoint, faces, faceLandmarks, groupMode],
   )
 
   const handlePaintPointerMove = useCallback(
@@ -716,18 +803,26 @@ export function FacePaint({
       if (!isDrawingRef.current) return
 
       const canvas = e.currentTarget
-      if (!canvas) return
-
       const rect = canvas.getBoundingClientRect()
-      const scaleX = canvas.width / rect.width
-      const scaleY = canvas.height / rect.height
-      const x = (e.clientX - rect.left) * scaleX
-      const y = (e.clientY - rect.top) * scaleY
+      if (!rect.width || !rect.height) return
 
-      drawOnPaint(x, y, strokeLayerRef.current)
-      lastPointRef.current = { x, y }
+      const x = (e.clientX - rect.left) * (canvas.width / rect.width)
+      const y = (e.clientY - rect.top) * (canvas.height / rect.height)
+
+      // The face box is re-read on every move, so the stroke keeps following
+      // the head instead of freezing where the mirror happened to be.
+      const box = layerBox(
+        strokeLayerRef.current,
+        faces,
+        faceLandmarks,
+        canvas.width,
+        canvas.height,
+      )
+      const point = toFaceSpace(x, y, box)
+      drawOnPaint(point.x, point.y, strokeLayerRef.current, box)
+      lastPointRef.current = point
     },
-    [drawOnPaint],
+    [drawOnPaint, faces, faceLandmarks],
   )
 
   const handlePaintPointerUp = useCallback(() => {
@@ -760,93 +855,123 @@ export function FacePaint({
         else setCanUndo(true)
       }
 
-      // Draw preset mask based on preset name
+      // The preset is drawn in face space, so it lands on the face and
+      // travels with it instead of sitting on the frame.
       const landmarks =
         layer === 1 ? faces[1] ?? faceLandmarks : faceLandmarks
-      if (landmarks.length > 0) {
-        const w = paintCanvasRef.current?.width || videoRef.current?.videoWidth || 0
-        const h = paintCanvasRef.current?.height || videoRef.current?.videoHeight || 0
-        if (!w || !h) return
-        if (!paintCtx) return
+      if (!paintCtx || landmarks.length === 0) return
+      const w = canvasRef.current?.width || 0
+      const h = canvasRef.current?.height || 0
+      if (!w || !h) return
 
-        paintCtx.globalAlpha = preset.opacity
-        paintCtx.fillStyle = preset.color
+      const uv = faceToFaceSpace(landmarks, w, h)
+      const box = faceBox(uv, FACE_UV, FACE_UV)
+      paintCtx.globalAlpha = preset.opacity
+      paintCtx.fillStyle = preset.color
 
-        // Draw blush on cheeks (using landmarks ~234 and ~454 for cheeks)
-        if (preset.name === 'K-Pop Blush & Freckles') {
-          const pw = paintCanvasRef.current?.width || 0
-          const ph = paintCanvasRef.current?.height || 0
-          // Left cheek
-          const leftCheek = landmarks[234]
-          if (leftCheek) {
-            const x = leftCheek.x * pw
-            const y = leftCheek.y * ph
-            paintCtx.beginPath()
-            paintCtx.ellipse(x, y, 30, 20, 0, 0, Math.PI * 2)
-            paintCtx.fill()
-          }
-          // Right cheek
-          const rightCheek = landmarks[454]
-          if (rightCheek) {
-            const x = rightCheek.x * pw
-            const y = rightCheek.y * ph
-            paintCtx.beginPath()
-            paintCtx.ellipse(x, y, 30, 20, 0, 0, Math.PI * 2)
-            paintCtx.fill()
-          }
-          // Freckles
-          paintCtx.fillStyle = '#8b4513'
-          paintCtx.globalAlpha = 0.6
-          for (let i = 0; i < 20; i++) {
-            const idx = Math.floor(Math.random() * landmarks.length)
-            const lm = landmarks[idx]
-            if (lm) {
-              const x = lm.x * pw + (Math.random() - 0.5) * 10
-              const y = lm.y * ph + (Math.random() - 0.5) * 10
-              paintCtx.beginPath()
-              paintCtx.arc(x, y, 1.5, 0, Math.PI * 2)
-              paintCtx.fill()
-            }
-          }
-        } else if (preset.name === 'Spidey Mask') {
-          // Full face mask
-          paintCtx.globalAlpha = 0.6
-          paintCtx.fillStyle = preset.color
-          paintCtx.fillRect(0, 0, w, h)
-          // Cut out eyes
-          paintCtx.globalCompositeOperation = 'destination-out'
+      // Blush on the cheeks (landmarks 234 and 454)
+      if (preset.name === 'K-Pop Blush & Freckles') {
+        for (const cheek of [uv[234], uv[454]]) {
+          if (!cheek) continue
           paintCtx.beginPath()
-          paintCtx.ellipse(w * 0.35, h * 0.4, 25, 15, 0, 0, Math.PI * 2)
+          paintCtx.ellipse(
+            cheek.x,
+            cheek.y,
+            box.rx * 0.24,
+            box.ry * 0.17,
+            0,
+            0,
+            Math.PI * 2,
+          )
           paintCtx.fill()
-          paintCtx.beginPath()
-          paintCtx.ellipse(w * 0.65, h * 0.4, 25, 15, 0, 0, Math.PI * 2)
-          paintCtx.fill()
-          paintCtx.globalCompositeOperation = 'source-over'
-        } else if (preset.name === 'Gothic Clown') {
-          // Black and white face paint
-          paintCtx.globalAlpha = 0.8
-          paintCtx.fillStyle = '#000000'
-          paintCtx.fillRect(0, 0, w, h)
-          // White areas around eyes
-          paintCtx.fillStyle = '#ffffff'
-          paintCtx.globalAlpha = 0.9
-          paintCtx.beginPath()
-          paintCtx.ellipse(w * 0.35, h * 0.35, 40, 30, 0, 0, Math.PI * 2)
-          paintCtx.fill()
-          paintCtx.beginPath()
-          paintCtx.ellipse(w * 0.65, h * 0.35, 40, 30, 0, 0, Math.PI * 2)
-          paintCtx.fill()
-        } else if (preset.name === 'Blue Avatar Stripes') {
-          // Vertical stripes
-          paintCtx.globalAlpha = 0.5
-          paintCtx.fillStyle = preset.color
-          for (let i = 0; i < w; i += 20) {
-            paintCtx.fillRect(i, 0, 10, h)
-          }
         }
-
-        paintCtx.globalAlpha = 1
+        // Freckles, scattered over the face only
+        paintCtx.fillStyle = '#8b4513'
+        paintCtx.globalAlpha = 0.55
+        for (let i = 0; i < 20; i++) {
+          const spot = uv[Math.floor(Math.random() * uv.length)]
+          if (!spot) continue
+          paintCtx.beginPath()
+          paintCtx.arc(
+            spot.x + (Math.random() - 0.5) * box.rx * 0.06,
+            spot.y + (Math.random() - 0.5) * box.rx * 0.06,
+            Math.max(1, box.rx * 0.018),
+            0,
+            Math.PI * 2,
+          )
+          paintCtx.fill()
+        }
+      } else if (preset.name === 'Spidey Mask') {
+        // Full face mask, with the eyes left clear
+        paintCtx.globalAlpha = 0.6
+        paintCtx.fillStyle = preset.color
+        paintCtx.beginPath()
+        paintCtx.ellipse(
+          box.cx,
+          box.cy - box.ry * 0.1,
+          box.rx,
+          box.ry,
+          0,
+          0,
+          Math.PI * 2,
+        )
+        paintCtx.fill()
+        paintCtx.globalCompositeOperation = 'destination-out'
+        for (const eye of [uv[33], uv[263]]) {
+          if (!eye) continue
+          paintCtx.beginPath()
+          paintCtx.ellipse(
+            eye.x,
+            eye.y,
+            box.rx * 0.24,
+            box.ry * 0.16,
+            0,
+            0,
+            Math.PI * 2,
+          )
+          paintCtx.fill()
+        }
+        paintCtx.globalCompositeOperation = 'source-over'
+      } else if (preset.name === 'Gothic Clown') {
+        // Black and white face paint
+        paintCtx.globalAlpha = 0.8
+        paintCtx.fillStyle = '#000000'
+        paintCtx.beginPath()
+        paintCtx.ellipse(box.cx, box.cy, box.rx, box.ry, 0, 0, Math.PI * 2)
+        paintCtx.fill()
+        // White areas around eyes
+        paintCtx.fillStyle = '#ffffff'
+        paintCtx.globalAlpha = 0.9
+        for (const eye of [uv[33], uv[263]]) {
+          if (!eye) continue
+          paintCtx.beginPath()
+          paintCtx.ellipse(
+            eye.x,
+            eye.y,
+            box.rx * 0.36,
+            box.ry * 0.26,
+            0,
+            0,
+            Math.PI * 2,
+          )
+          paintCtx.fill()
+        }
+      } else if (preset.name === 'Blue Avatar Stripes') {
+        // Vertical stripes, kept inside the face oval
+        paintCtx.save()
+        paintCtx.beginPath()
+        paintCtx.ellipse(box.cx, box.cy, box.rx, box.ry, 0, 0, Math.PI * 2)
+        paintCtx.clip()
+        paintCtx.globalAlpha = 0.5
+        paintCtx.fillStyle = preset.color
+        const stripe = Math.max(4, box.rx * 0.16)
+        for (let x = box.cx - box.rx; x < box.cx + box.rx; x += stripe * 2) {
+          paintCtx.fillRect(x, box.cy - box.ry, stripe, box.ry * 2)
+        }
+        paintCtx.restore()
       }
+
+      paintCtx.globalAlpha = 1
     },
     [activeFace, faces, faceLandmarks, groupMode],
   )
@@ -924,16 +1049,21 @@ export function FacePaint({
         setNote('No face in frame yet — line a face up, then tap the template again.')
         return
       }
+      const frameW = canvasRef.current?.width || 0
+      const frameH = canvasRef.current?.height || 0
+      if (!frameW || !frameH) return
 
       const stack = undoStackRef.current[layer]
-      stack.push(ctx.getImageData(0, 0, canvas.width, canvas.height))
+      stack.push(ctx.getImageData(0, 0, FACE_UV, FACE_UV))
       if (stack.length > 40) stack.shift()
       redoStackRef.current[layer] = []
       setCanRedo(false)
       if (layer === 1) setCanUndo2(true)
       else setCanUndo(true)
 
-      template.draw(ctx, face, canvas.width, canvas.height)
+      // Drawn in face space: the stencil settles onto the face and then rides
+      // with it, exactly like a brush stroke does.
+      template.draw(ctx, faceToFaceSpace(face, frameW, frameH), FACE_UV, FACE_UV)
       setTemplateId(template.id)
       setNote(`${template.name} on face ${layer + 1}.`)
     },
@@ -942,23 +1072,37 @@ export function FacePaint({
 
   // Camera, then face 1, then face 2 — the order the strip expects.
   const composeFrame = useCallback(() => {
-    const paintCanvas = paintCanvasRef.current
-    if (!paintCanvas) return null
+    const video = videoEl.current
+    const mirror = canvasRef.current
+    const width = video?.videoWidth || mirror?.width || FACE_UV
+    const height = video?.videoHeight || mirror?.height || FACE_UV
     const output = document.createElement('canvas')
-    output.width = paintCanvas.width
-    output.height = paintCanvas.height
+    output.width = width
+    output.height = height
     const outCtx = output.getContext('2d')
     if (!outCtx) return null
-          const video = videoEl.current
     if (video && video.videoWidth) {
-      outCtx.drawImage(video, 0, 0, output.width, output.height)
+      outCtx.drawImage(video, 0, 0, width, height)
     }
-    outCtx.drawImage(paintCanvas, 0, 0)
-    if (groupMode && paint2CanvasRef.current) {
-      outCtx.drawImage(paint2CanvasRef.current, 0, 0)
-    }
+    // Each layer is mapped onto its own face here too, so the capture matches
+    // the mirror frame for frame.
+    const layers = groupMode
+      ? [paintCanvasRef.current, paint2CanvasRef.current]
+      : [paintCanvasRef.current]
+    layers.forEach((layer, index) => {
+      if (!layer) return
+      const box = layerBox(
+        index === 1 ? 1 : 0,
+        faces,
+        faceLandmarks,
+        width,
+        height,
+      )
+      const rect = faceRect(box)
+      outCtx.drawImage(layer, rect.x, rect.y, rect.w, rect.h)
+    })
     return output
-  }, [groupMode, videoRef])
+  }, [faces, faceLandmarks, groupMode])
 
   // Handle bake and capture
   const handleBake = useCallback(() => {
@@ -1040,11 +1184,9 @@ export function FacePaint({
       const width = video.videoWidth
       const height = video.videoHeight
       matchVideoSize(mainCanvas, width, height)
-      const paintLayers = [
-        paintCanvasRef.current,
-        paint2CanvasRef.current,
-      ].filter((layer): layer is HTMLCanvasElement => !!layer)
-      paintLayers.forEach((layer) => matchVideoSize(layer, width, height))
+      // The stroke surface is resized to the frame once; it only takes input
+      // and is never drawn into, so paint and picture cannot drift apart.
+      if (overlayRef.current) matchVideoSize(overlayRef.current, width, height)
 
       // The camera frame sits underneath everything.
       mainCtx.drawImage(video, 0, 0, width, height)
@@ -1060,15 +1202,26 @@ export function FacePaint({
         mainCtx.globalAlpha = 1
       }
 
-      // Both paint layers, in paint order, every single frame. This is the
-      // only place a layer gets composited, so the faces cannot flicker.
+      // Every paint layer, once per frame, mapped from face space onto the
+      // face it belongs to. That is what keeps a stroke on the cheek while the
+      // head moves, and it is the only place a layer is composited.
       mainCtx.globalAlpha = 1
       mainCtx.globalCompositeOperation = 'source-over'
-      paintLayers.forEach((layer) => {
-        mainCtx.drawImage(layer, 0, 0, width, height)
-      })
-
       const faces = facesRef.current
+      ;[paintCanvasRef.current, paint2CanvasRef.current].forEach(
+        (layer, index) => {
+          if (!layer) return
+          const box = layerBox(
+            index === 1 ? 1 : 0,
+            faces,
+            faceLandmarksRef.current,
+            width,
+            height,
+          )
+          const rect = faceRect(box)
+          mainCtx.drawImage(layer, rect.x, rect.y, rect.w, rect.h)
+        },
+      )
       if (!groupModeRef.current || faces.length < 2) return
 
       // Face picker outlines: which face is taking the next stroke
@@ -1155,22 +1308,29 @@ export function FacePaint({
           <p>Face Paint AR Mirror</p>
         </div>
         <div className="face-paint-template">
-          {/* Main canvas - shows video + landmarks + paint strokes */}
-          <canvas
-            ref={canvasRef}
-            className="face-paint-main-canvas"
-            style={{ width: '100%', height: 'auto' }}
-          />
-          {/* Paint canvas - where user draws, overlay on video */}
+          {/* The mirror and the stroke surface share one box, so a finger
+              lands on the face it is painting. */}
+          <div className="face-paint-stage">
+            {/* Main canvas - shows video + landmarks + paint strokes */}
+            <canvas ref={canvasRef} className="face-paint-main-canvas" />
+            {/* Stroke surface - takes the pointer, draws nothing itself */}
+            <canvas
+              ref={overlayRef}
+              className="face-paint-paint-canvas"
+              onPointerDown={handlePaintPointerDown}
+              onPointerMove={handlePaintPointerMove}
+              onPointerUp={handlePaintPointerUp}
+              onPointerLeave={handlePaintPointerUp}
+              onPointerCancel={handlePaintPointerUp}
+            />
+          </div>
+          {/* Face-space layers: mapped onto each face every frame */}
           <canvas
             ref={paintCanvasRef}
-            className="face-paint-paint-canvas"
-            onPointerDown={handlePaintPointerDown}
-            onPointerMove={handlePaintPointerMove}
-            onPointerUp={handlePaintPointerUp}
-            onPointerLeave={handlePaintPointerUp}
-            onPointerCancel={handlePaintPointerUp}
-            style={{ width: '100%', height: 'auto' }}
+            className="face-paint-layer"
+            width={FACE_UV}
+            height={FACE_UV}
+            hidden
           />
           {/* Second face layer, mounted only while group mode is on */}
           {groupMode && (
@@ -1181,13 +1341,10 @@ export function FacePaint({
                 paint2CanvasRef.current = node
                 paint2CtxRef.current = node?.getContext('2d') ?? null
               }}
-              className="face-paint-paint-canvas face-paint-paint2-canvas"
-              onPointerDown={handlePaintPointerDown}
-              onPointerMove={handlePaintPointerMove}
-              onPointerUp={handlePaintPointerUp}
-              onPointerLeave={handlePaintPointerUp}
-              onPointerCancel={handlePaintPointerUp}
-              style={{ width: '100%', height: 'auto' }}
+              className="face-paint-layer"
+              width={FACE_UV}
+              height={FACE_UV}
+              hidden
             />
           )}
           <p>2D Face UV Template</p>

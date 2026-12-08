@@ -28,6 +28,17 @@ type PeerInstance = {
   open?: boolean
   disconnected?: boolean
   destroy: () => void
+  openDataChannel: (label: string) => DataConn
+}
+
+type DataConn = {
+  id: string
+  peer: string
+  label: string
+  open: boolean
+  on: (event: string, cb: (data: unknown) => void) => void
+  send: (data: unknown) => void
+  close: () => void
 }
 
 type IceServer = {
@@ -149,6 +160,11 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   // between the two cameras (network).
   const [linkIssue, setLinkIssue] = useState<'signal' | 'network' | ''>('')
   const [attempts, setAttempts] = useState(0)
+  // Shutter sync: a tap on either side fires both cameras together.
+  const [syncReady, setSyncReady] = useState(false)
+  const [firing, setFiring] = useState(false)
+  const [shutterNote, setShutterNote] = useState('')
+  const dataRef = useRef<DataConn | null>(null)
 
   useEffect(() => {
     roleRef.current = role
@@ -542,6 +558,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       if (peerRef.current !== peer || !streamRef.current) return
       call.answer(streamRef.current)
       watchCall(call)
+      openDataChannel(peer)
     })
     peer.on('error', (peerError) => {
       if (peerRef.current !== peer) return
@@ -773,6 +790,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       call.answer(streamRef.current)
       setGuestCount((prev) => prev + 1)
       watchCall(call)
+      openDataChannel(peer)
     })
     peer.on('error', (peerError) => {
       if (peerRef.current !== peer) return
@@ -918,6 +936,20 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       URL.revokeObjectURL(url)
       notify('Live picture saved.')
     }, 'image/png')
+  }
+
+  // Shutter sync: open a data channel between peers so both cameras capture together
+  const openDataChannel = (peer: PeerInstance) => {
+    const dc = peer.openDataChannel('shutter')
+    if (!dc) return
+    dc.on('open', () => {
+      setSyncReady(true)
+      setShutterNote('Connection established')
+    })
+    dc.on('shutter', () => {
+      if (!firing) takePicture()
+    })
+    dataRef.current = dc
   }
 
   const link = room ? roomLink(room) : ''
@@ -1143,6 +1175,27 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
           <button type="button" className="quiet" onClick={onClose}>
             Leave live room
           </button>
+          <div className="live-shutter-row">
+            <button
+              type="button"
+              className="pill ${syncReady ? 'on' : ''}"
+              onClick={() => {
+                if (firing) return
+                setFiring(true)
+                void takePicture()
+                setTimeout(() => setFiring(false), 400)
+                setShutterNote('Shutter fired by you')
+              }}
+              aria-label="Take a picture"
+            >
+              {syncReady ? 'Shutter' : 'Sync shutter'}
+            </button>
+            {!syncReady && (
+              <span className="live-note" style={{ marginLeft: '12px' }}>
+                Tap on either side to fire both cameras.
+              </span>
+            )}
+          </div>
           <p className="live-note">
             No account, no recording, nothing stored. Just the two cameras.
           </p>
