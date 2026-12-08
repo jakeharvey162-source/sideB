@@ -868,6 +868,159 @@ input {
   }
 }
 
+/* Group mode, themed templates, save/share — additive to the drawer above */
+
+.face-paint-screen {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  /* Anchored to the top so a tall control panel can always be scrolled to;
+     centred content clipped its own heading once it outgrew the viewport. */
+  justify-content: flex-start;
+}
+
+.face-paint-group,
+.face-paint-templates,
+.face-paint-actions {
+  color: #f6f4ef;
+}
+
+.face-paint-paint-canvas {
+  /* A finger stroke must paint, not scroll the drawer */
+  touch-action: none;
+}
+
+.face-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: #f6f4ef;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.face-group-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #b4532f;
+}
+
+.face-group-body {
+  margin-top: 6px;
+}
+
+.face-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.face-chip,
+.template-btn {
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid rgba(246, 244, 239, 0.28);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(246, 244, 239, 0.78);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.face-chip:hover,
+.template-btn:hover {
+  border-color: rgba(246, 244, 239, 0.6);
+  color: #f6f4ef;
+}
+
+.face-chip.active,
+.template-btn.active {
+  background: #b4532f;
+  border-color: #b4532f;
+  color: #fffdf8;
+}
+
+.face-group-note,
+.face-paint-note {
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: rgba(246, 244, 239, 0.62);
+}
+
+.template-group {
+  margin-top: 10px;
+}
+
+.template-group-label {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(246, 244, 239, 0.5);
+}
+
+.template-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.face-paint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* The drawer has no button styling of its own; give the new save/share
+   buttons the same pill treatment as the group and template controls. */
+.face-paint-actions .tool-btn {
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 1px solid rgba(246, 244, 239, 0.32);
+  border-radius: 999px;
+  background: rgba(246, 244, 239, 0.06);
+  color: #f6f4ef;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.face-paint-actions .tool-btn:hover {
+  background: rgba(246, 244, 239, 0.16);
+}
+
+@media (max-width: 900px) {
+  /* The drawer outgrew the viewport once the paint tools grew; anchor it to
+     the top so every control can be scrolled to instead of being clipped. */
+  .face-paint-screen {
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+
+  .face-chip,
+  .template-btn {
+    min-height: 42px;
+  }
+}
+
 /* themes */
 
 .themes {
