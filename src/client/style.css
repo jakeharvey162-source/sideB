@@ -879,6 +879,40 @@ input {
   justify-content: flex-start;
 }
 
+/* The page paints its text in near-black ink; on this near-black overlay the
+   Back button and the tool headings inherited it and were invisible. */
+.face-paint-screen {
+  color: #f6f4ef;
+}
+
+/* Always reachable: the drawer scrolls, so Back stays pinned to the top. */
+.face-paint-cancel {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 0 0 14px;
+  padding: 9px 16px;
+  border: 1px solid rgba(246, 244, 239, 0.42);
+  border-radius: 999px;
+  background: rgba(11, 11, 11, 0.85);
+  color: #f6f4ef;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.face-paint-cancel:hover {
+  background: rgba(180, 83, 47, 0.85);
+  border-color: rgba(246, 244, 239, 0.6);
+}
+
 .face-paint-group,
 .face-paint-templates,
 .face-paint-actions {
@@ -1487,6 +1521,16 @@ input {
 
 .vf-video.is-hidden {
   display: none;
+}
+
+/* Kept mounted while the Face Paint drawer is open: the drawer mirrors the
+   camera from this element, so it must not be display:none. */
+.vf-video-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .vf-demo {

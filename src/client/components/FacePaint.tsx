@@ -453,6 +453,13 @@ export function FacePaint({
   const [templateId, setTemplateId] = useState<string | null>(null)
   const [note, setNote] = useState('')
 
+  // Read by the single draw loop, so it never has to be re-created when the
+  // tracker or the active face changes.
+  const facesRef = useRef<Landmark[][]>([])
+  const faceLandmarksRef = useRef<Landmark[]>([])
+  const activeFaceRef = useRef<0 | 1>(0)
+  const groupModeRef = useRef(false)
+
     // Mirror the parent's camera stream into the drawer's own video element.
   useEffect(() => {
     let tries = 0
@@ -464,7 +471,7 @@ export function FacePaint({
       if (stream) {
         own.srcObject = stream
         void own.play().catch(() => undefined)
-      } else if (tries < 40) {
+      } else if (tries < 150) {
         tries += 1
         timer = window.setTimeout(attach, 100)
       }
@@ -595,47 +602,6 @@ export function FacePaint({
       paintCanvas.height = video.videoHeight
     }
   }, [videoRef])
-
-  // Draw video frame + landmarks on main canvas
-  useEffect(() => {
-    const mainCanvas = canvasRef.current
-    const mainCtx = ctxRef.current
-    const paintCanvas = paintCanvasRef.current
-    const paintCtx = paintCtxRef.current
-    const video = videoEl.current
-
-    if (!mainCanvas || !mainCtx || !video || !video.videoWidth) return
-
-    // Set canvas size to match video
-    mainCanvas.width = video.videoWidth
-    mainCanvas.height = video.videoHeight
-
-    // Draw video frame as background on main canvas
-    mainCtx.drawImage(video, 0, 0, mainCanvas.width, mainCanvas.height)
-
-    // Draw face landmarks
-    if (faceLandmarks.length > 0) {
-      mainCtx.fillStyle = '#00ff00'
-      mainCtx.globalAlpha = 0.5
-      faceLandmarks.forEach((lm: { x: number; y: number }) => {
-        const x = lm.x * mainCanvas.width
-        const y = lm.y * mainCanvas.height
-        mainCtx.beginPath()
-        mainCtx.arc(x, y, 2, 0, Math.PI * 2)
-        mainCtx.fill()
-      })
-      mainCtx.globalAlpha = 1
-    }
-
-    // Draw persistent paint strokes from paint canvas onto main canvas
-    if (paintCtx && paintCanvas) {
-      mainCtx.globalAlpha = 1
-      mainCtx.globalCompositeOperation = 'source-over'
-      // Draw the paint canvas content on top of the video
-      mainCtx.drawImage(paintCanvas, 0, 0)
-      mainCtx.globalCompositeOperation = 'source-over'
-    }
-  }, [faceLandmarks, videoRef])
 
   // Drawing function on paint canvas
   const drawOnPaint = useCallback(
@@ -1038,14 +1004,24 @@ export function FacePaint({
     }
   }, [composeFrame])
 
-  // Draw face landmarks periodically
+  // One draw loop for the whole mirror: video, landmarks, both paint layers
+  // and the face-picker outlines. There used to be a second loop that
+  // composited the first layer only, so face 2's paint flickered against it.
+  facesRef.current = faces
+  faceLandmarksRef.current = faceLandmarks
+  activeFaceRef.current = activeFace
+  groupModeRef.current = groupMode
+
   useEffect(() => {
-    const mainCanvas = canvasRef.current
-    const mainCtx = ctxRef.current
-    const paintCanvas = paintCanvasRef.current
-    const paintCtx = paintCtxRef.current
-    const video = videoEl.current
-    if (!mainCanvas || !mainCtx || !video || !video.videoWidth) return
+    let raf: number | null = null
+    let retry: number | undefined
+    let stopped = false
+
+    const drawFrame = () => {
+      const mainCanvas = canvasRef.current
+      const mainCtx = ctxRef.current
+      const video = videoEl.current
+      if (!mainCanvas || !mainCtx || !video || !video.videoWidth) return
 
     // Set canvas size to match video. Only when it actually changes: touching
     // width clears the bitmap and would wipe the paint mid-stroke.
@@ -1053,7 +1029,8 @@ export function FacePaint({
     const targetH = video.videoHeight
     if (mainCanvas.width !== targetW) mainCanvas.width = targetW
     if (mainCanvas.height !== targetH) mainCanvas.height = targetH
-    if (paintCtx && paintCanvas && paintCanvas.width !== targetW) {
+    const paintCanvas = paintCanvasRef.current
+    if (paintCanvas && paintCanvas.width !== targetW) {
       paintCanvas.width = targetW
       paintCanvas.height = targetH
     }
@@ -1066,17 +1043,14 @@ export function FacePaint({
       paint2CanvasRef.current.height = targetH
     }
 
-    const drawFrame = () => {
-      if (!mainCtx || !mainCanvas || !video) return
-
       // Draw video frame as background
       mainCtx.drawImage(video, 0, 0, mainCanvas.width, mainCanvas.height)
 
       // Draw face landmarks
-      if (faceLandmarks.length > 0) {
+      if (faceLandmarksRef.current.length > 0) {
         mainCtx.fillStyle = '#00ff00'
         mainCtx.globalAlpha = 0.5
-        faceLandmarks.forEach((lm: { x: number; y: number }) => {
+        faceLandmarksRef.current.forEach((lm: { x: number; y: number }) => {
           const x = lm.x * mainCanvas.width
           const y = lm.y * mainCanvas.height
           mainCtx.beginPath()
@@ -1086,29 +1060,21 @@ export function FacePaint({
         mainCtx.globalAlpha = 1
       }
 
-      // Draw paint canvas on top
-      if (paintCtx && paintCanvas) {
-        mainCtx.globalAlpha = 1
-        mainCtx.globalCompositeOperation = 'source-over'
-        mainCtx.drawImage(paintCanvas, 0, 0)
-        mainCtx.globalCompositeOperation = 'source-over'
-      }
-
-      // Second face layer, painted by the other person
-      if (
-        groupMode &&
-        paint2CtxRef.current &&
-        paint2CanvasRef.current &&
-        paint2CanvasRef.current.width
-      ) {
-        mainCtx.drawImage(paint2CanvasRef.current, 0, 0)
-      }
+      // Both paint layers, in paint order, every single frame. This is the
+      // only place a layer gets composited, so the faces cannot flicker.
+      mainCtx.globalAlpha = 1
+      mainCtx.globalCompositeOperation = 'source-over'
+      ;[paintCanvasRef.current, paint2CanvasRef.current].forEach((layer) => {
+        if (layer && layer.width) {
+          mainCtx.drawImage(layer, 0, 0, mainCanvas.width, mainCanvas.height)
+        }
+      })
 
       // Face picker outlines: which face is taking the next stroke
-      if (groupMode && faces.length > 1) {
-        faces.slice(0, 2).forEach((face, index) => {
+      if (groupModeRef.current && facesRef.current.length > 1) {
+        facesRef.current.slice(0, 2).forEach((face, index) => {
           const box = faceBox(face, mainCanvas.width, mainCanvas.height)
-          const active = index === activeFace
+          const active = index === activeFaceRef.current
           mainCtx.save()
           mainCtx.setLineDash([9, 7])
           mainCtx.lineWidth = Math.max(2, mainCanvas.width * 0.004)
@@ -1139,23 +1105,34 @@ export function FacePaint({
           mainCtx.restore()
         })
       }
-
-      animationFrameRef.current = requestAnimationFrame(drawFrame)
     }
 
-    const drawLoop = () => {
+    // A single rAF chain. The old pair scheduled each other on every frame,
+    // so the pending callbacks doubled frame after frame.
+    const loop = () => {
+      if (stopped) return
       drawFrame()
-      animationFrameRef.current = requestAnimationFrame(drawLoop)
+      raf = requestAnimationFrame(loop)
     }
 
-    drawLoop()
+    const begin = () => {
+      if (stopped) return
+      // The camera can still be starting up: wait for its first frame.
+      if (!videoEl.current?.videoWidth) {
+        retry = window.setTimeout(begin, 120)
+        return
+      }
+      loop()
+    }
+
+    begin()
 
     return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current)
-      }
+      stopped = true
+      if (retry) window.clearTimeout(retry)
+      if (raf) cancelAnimationFrame(raf)
     }
-  }, [activeFace, faceLandmarks, faces, groupMode, videoRef])
+  }, [])
 
   const canUndoActive = groupMode && activeFace === 1 ? canUndo2 : canUndo
 

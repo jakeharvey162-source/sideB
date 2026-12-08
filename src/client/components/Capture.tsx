@@ -439,11 +439,24 @@ export function Capture({
                   onTakeAgain={restartCase}
                 />
               ) : draft.filter === 'face-paint' ? (
-                <FacePaint
-                  videoRef={videoRef}
-                  onFacePainted={() => notify('Face paint baked into capture.')}
-                  onCancel={() => onChange({ filter: 'original' })}
-                />
+                <>
+                  {/* The paint screen mirrors its own <video> from this node,
+                      so the camera has to stay mounted (out of sight) while
+                      the drawer is open, or the mirror has no stream. */}
+                  <video
+                    ref={attachVideo}
+                    className="vf-video vf-video-source"
+                    autoPlay
+                    muted
+                    playsInline
+                    aria-hidden="true"
+                  />
+                  <FacePaint
+                    videoRef={videoRef}
+                    onFacePainted={() => notify('Face paint baked into capture.')}
+                    onCancel={() => onChange({ filter: 'original' })}
+                  />
+                </>
               ) : (
               <div className={`vf-frame ${phase === 'shooting' ? 'is-shooting' : ''}`}>
                 <video
