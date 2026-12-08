@@ -6020,3 +6020,18 @@ input {
     justify-content: center;
   }
 }
+
+@media (min-width: 621px) and (max-width: 1024px) and (min-height: 600px) and (orientation: portrait) {
+  /* Portrait tablet: a full-width 3:4 camera runs ~800px tall, which buries
+     the look bar and every room control below the fold. Cap the frame's
+     height and let its width follow the aspect ratio, centred in the column.
+     Landscape tablets keep the panel beside the stage, so no cap is needed. */
+  .live-stage .live-blend {
+    width: 100%;
+    max-width: calc(56dvh * 3 / 4);
+    max-height: 56dvh;
+    min-height: 0;
+    aspect-ratio: 3 / 4;
+    margin-inline: auto;
+  }
+}

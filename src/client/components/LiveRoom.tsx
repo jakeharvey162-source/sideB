@@ -122,6 +122,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const remoteRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const micRef = useRef<MediaStream | null>(null)
+  const silenceRef = useRef<MediaStreamTrack | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
   const remoteStreamRef = useRef<MediaStream | null>(null)
   const peerRef = useRef<PeerInstance | null>(null)
   const reconnectRef = useRef<number | null>(null)
@@ -137,10 +139,46 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     streamRef.current = null
     micRef.current?.getTracks().forEach((track) => track.stop())
     micRef.current = null
+    silenceRef.current?.stop()
+    silenceRef.current = null
+    void audioCtxRef.current?.close().catch(() => undefined)
+    audioCtxRef.current = null
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
     remoteStreamRef.current = null
     if (localRef.current) localRef.current.srcObject = null
     if (remoteRef.current) remoteRef.current.srcObject = null
+  }
+
+  // A silent audio track is created once and travels in every outgoing stream.
+  // It makes the very first handshake negotiate an audio m-line, which is what
+  // lets the real microphone be swapped in later with replaceTrack(): PeerJS
+  // cannot renegotiate an open call, so adding a track mid-call would reach
+  // nobody.
+  const silentTrack = () => {
+    if (silenceRef.current && silenceRef.current.readyState === 'live') {
+      return silenceRef.current
+    }
+    try {
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext
+      if (!Ctor) return null
+      const context = new Ctor()
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      gain.gain.value = 0
+      const destination = context.createMediaStreamDestination()
+      oscillator.connect(gain)
+      gain.connect(destination)
+      oscillator.start()
+      audioCtxRef.current = context
+      const track = destination.stream.getAudioTracks()[0] ?? null
+      silenceRef.current = track
+      return track
+    } catch {
+      return null
+    }
   }
 
   // The microphone is requested on its own, only when the mic button is
@@ -150,33 +188,47 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     const current = streamRef.current
     if (!micMuted) {
       setMicMuted(true)
-      current?.getAudioTracks().forEach((track) => {
+      micRef.current?.getAudioTracks().forEach((track) => {
         track.enabled = false
       })
       return
     }
-    let track = current?.getAudioTracks()[0]
+    let track = micRef.current?.getAudioTracks()[0]
     if (!track) {
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true })
         micRef.current = mic
         track = mic.getAudioTracks()[0]
-        if (track && current) {
-          current.addTrack(track)
-          // A call that is already open needs the track attached by hand;
-          // guests who join later get it with the stream they are answered.
-          const connection = callRef.current?.peerConnection
-          if (connection) connection.addTrack(track, current)
-        }
-        setMicMuted(!track)
-        notify('Mic is live — your person can hear you.')
       } catch {
         notify('Mic blocked — allow the microphone, then tap again.')
+        return
       }
-      return
     }
+    if (!track) return
     track.enabled = true
+    if (current) {
+      // The stream carries exactly one audio track: swap the placeholder out
+      // so guests who join later are answered with the real mic.
+      current.getAudioTracks().forEach((other) => {
+        if (other !== track) current.removeTrack(other)
+      })
+      if (!current.getAudioTracks().includes(track)) current.addTrack(track)
+    }
+    const connection = callRef.current?.peerConnection
+    const sender = connection
+      ?.getSenders()
+      .find((candidate) => candidate.track?.kind === 'audio')
+    if (sender) {
+      // No renegotiation needed: the negotiated audio sender just changes
+      // source, so the other person starts hearing you immediately.
+      try {
+        await sender.replaceTrack(track)
+      } catch {
+        notify('The live audio swap failed — tap Reconnect to retry.')
+      }
+    }
     setMicMuted(false)
+    notify('Mic is live — your person can hear you.')
   }
 
   const attachRemote = (stream: MediaStream) => {
@@ -309,12 +361,17 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
         audio: false,
       })
       // Retrying the camera must not throw away a mic the user already gave us.
-      micRef.current?.getAudioTracks().forEach((track) => {
-        track.enabled = !micMuted
-        stream.addTrack(track)
-      })
+      // Otherwise a silent track keeps the call's audio line open for later.
+      const micTrack = micRef.current?.getAudioTracks()[0]
+      if (micTrack) {
+        micTrack.enabled = !micMuted
+        stream.addTrack(micTrack)
+      } else {
+        const quiet = silentTrack()
+        if (quiet) stream.addTrack(quiet)
+      }
       streamRef.current = stream
-      setMicMuted(stream.getAudioTracks().length === 0)
+      setMicMuted(!micTrack)
       if (localRef.current) {
         localRef.current.srcObject = stream
         void localRef.current.play().catch(() => undefined)
