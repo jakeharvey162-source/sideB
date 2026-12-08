@@ -5,6 +5,8 @@ import { FacePaint } from './FacePaint'
 
 type PeerCall = {
   answer: (stream: MediaStream) => void
+  // PeerJS puts the remote peer id on the MediaConnection.
+  peer?: string
   peerConnection?: RTCPeerConnection
   on: {
     (event: 'stream', cb: (stream: MediaStream) => void): void
@@ -22,6 +24,9 @@ type PeerInstance = {
     (event: 'disconnected', cb: () => void): void
   }
   call: (id: string, stream: MediaStream) => PeerCall
+  reconnect?: () => void
+  open?: boolean
+  disconnected?: boolean
   destroy: () => void
 }
 
@@ -129,8 +134,30 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   const reconnectRef = useRef<number | null>(null)
   const callRef = useRef<PeerCall | null>(null)
   const joined = useRef(false)
+  // Recovery reads these from timers, where React state would be stale.
+  const roleRef = useRef<'host' | 'guest'>('host')
+  const roomRef = useRef('')
+  const remotePeerRef = useRef('')
+  const recoveringRef = useRef(false)
+  const recoveryRef = useRef<{
+    attempts: number
+    timer: number | null
+    watchdog: number | null
+    kind: 'signal' | 'network' | ''
+  }>({ attempts: 0, timer: null, watchdog: null, kind: '' })
+  // Which half of the link broke: the room server (signal) or the path
+  // between the two cameras (network).
+  const [linkIssue, setLinkIssue] = useState<'signal' | 'network' | ''>('')
+  const [attempts, setAttempts] = useState(0)
+
+  useEffect(() => {
+    roleRef.current = role
+    roomRef.current = room
+  }, [role, room])
 
   const stopEverything = () => {
+    clearRecoveryTimers()
+    recoveringRef.current = false
     callRef.current?.close()
     callRef.current = null
     peerRef.current?.destroy()
@@ -233,6 +260,7 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
 
   const attachRemote = (stream: MediaStream) => {
     const video = remoteRef.current
+    settleConnected()
     // PeerJS emits 'stream' once per remote track — video first, then audio —
     // and both events carry the same MediaStream. Treating the second one as a
     // replacement stopped the tracks that had just started, which is why both
@@ -294,20 +322,192 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     setStatus('Media connection lost.')
   }
 
+  const clearRecoveryTimers = () => {
+    const state = recoveryRef.current
+    if (state.timer) window.clearTimeout(state.timer)
+    if (state.watchdog) window.clearTimeout(state.watchdog)
+    state.timer = null
+    state.watchdog = null
+  }
+
+  const settleConnected = () => {
+    clearRecoveryTimers()
+    recoveringRef.current = false
+    recoveryRef.current.attempts = 0
+    setAttempts(0)
+    setLinkIssue('')
+  }
+
+  const MAX_RECOVERY_ATTEMPTS = 3
+
+  const describeLink = (kind: 'signal' | 'network') =>
+    kind === 'signal'
+      ? '— the room server dropped the connection. Your camera and their picture are not the problem.'
+      : '— the two cameras could not reach each other. That is the pair of networks, not the room.'
+
+  // Rebuild the media connection over the signalling socket that is still
+  // open. PeerJS 1.5 never renegotiates (it only listens for the first offer),
+  // so a fresh call is how a new ICE generation is negotiated.
+  const recoverMedia = (kind: 'signal' | 'network') => {
+    const peer = peerRef.current
+    const stream = streamRef.current
+    if (!peer || !stream || !roomRef.current || recoveringRef.current) return
+    // A host with nobody in the room has nothing to rebuild yet.
+    if (kind === 'network' && roleRef.current === 'host' && !remotePeerRef.current) {
+      return
+    }
+
+    clearRecoveryTimers()
+    const attempt = recoveryRef.current.attempts + 1
+    recoveryRef.current.attempts = attempt
+    recoveryRef.current.kind = kind
+    setAttempts(attempt)
+    setLinkIssue(kind)
+    setError('')
+    setRemoteReady(false)
+    setRemotePlaying(false)
+
+    if (attempt > MAX_RECOVERY_ATTEMPTS) {
+      recoveringRef.current = false
+      setReconnecting(false)
+      setStatus('Could not recover the live link.')
+      setError(
+        kind === 'signal'
+          ? 'The room server kept dropping you. Reload, then open the room again.'
+          : 'Your two networks cannot reach each other. This pair needs a TURN relay — a public one is only a stopgap.',
+      )
+      return
+    }
+
+    recoveringRef.current = true
+    setReconnecting(true)
+    setStatus(
+      kind === 'signal'
+        ? `Room signal lost — rebuilding the link (${attempt}/${MAX_RECOVERY_ATTEMPTS})…`
+        : `Network dropped — restarting the camera link (${attempt}/${MAX_RECOVERY_ATTEMPTS})…`,
+    )
+
+    // A dead signalling socket cannot carry a new call: go straight to a
+    // fresh peer while keeping the attempt count.
+    if (kind === 'signal' && (peer.disconnected || peer.open === false)) {
+      rebuildPeer('signal')
+      return
+    }
+
+    // Drop only the dead media connection: the signalling socket stays up, so
+    // this is a fresh ICE negotiation rather than a whole new room.
+    callRef.current?.close()
+    callRef.current = null
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
+    remoteStreamRef.current = null
+    if (remoteRef.current) remoteRef.current.srcObject = null
+    setGuestCount(0)
+    setRemoteStreams([])
+
+    recoveryRef.current.timer = window.setTimeout(() => {
+      const target =
+        roleRef.current === 'host' ? remotePeerRef.current : roomRef.current
+      if (!target) return
+      try {
+        watchCall(peer.call(target, stream))
+      } catch {
+        rebuildPeer(kind)
+        return
+      }
+      // No picture from the rebuilt call: the signalling path itself is
+      // suspect, so start the room over from scratch.
+      recoveryRef.current.watchdog = window.setTimeout(() => {
+        if (remoteStreamRef.current) return
+        rebuildPeer(kind)
+      }, 9000)
+    }, 500)
+  }
+
+  // Last resort: throw the whole peer away and rejoin, keeping the attempt
+  // count so a hopeless pair of networks stops looping.
+  const rebuildPeer = (kind: 'signal' | 'network') => {
+    const id = roomRef.current
+    if (!id) return
+    clearRecoveryTimers()
+    callRef.current?.close()
+    callRef.current = null
+    peerRef.current?.destroy()
+    peerRef.current = null
+    joined.current = false
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
+    remoteStreamRef.current = null
+    if (remoteRef.current) remoteRef.current.srcObject = null
+    setRemoteReady(false)
+    setRemotePlaying(false)
+    setStatus(
+      kind === 'signal' ? 'Rejoining the room…' : 'Restarting the room connection…',
+    )
+    recoveringRef.current = true
+    setReconnecting(true)
+    if (roleRef.current === 'host') connectHost(id)
+    else connectGuest(id)
+  }
+
   const watchCall = (call: PeerCall) => {
     callRef.current = call
+    if (call.peer) remotePeerRef.current = call.peer
     call.on('stream', attachRemote)
+
+    // ICE tells us whether the cameras can see each other; the peer socket
+    // tells us whether the room server can.
+    const connection = call.peerConnection
+    if (connection) {
+      const onIceState = () => {
+        if (callRef.current !== call) return
+        const state = connection.iceConnectionState
+        if (state === 'connected' || state === 'completed') {
+          settleConnected()
+          return
+        }
+        if (recoveringRef.current) return
+        if (state === 'failed') {
+          recoverMedia('network')
+          return
+        }
+        if (state === 'disconnected') {
+          // Phones drop a beat when they change towers; only a stuck one is a
+          // failure. Re-check after the grace period.
+          clearRecoveryTimers()
+          recoveryRef.current.timer = window.setTimeout(() => {
+            const now = connection.iceConnectionState
+            if (now === 'failed' || now === 'disconnected') {
+              recoverMedia('network')
+            }
+          }, 3000)
+        }
+      }
+      connection.addEventListener('iceconnectionstatechange', onIceState)
+      // connectionState adds the browser's own verdict (failed/closed), which
+      // sometimes lands before ICE reports anything.
+      connection.addEventListener('connectionstatechange', () => {
+        if (callRef.current !== call || recoveringRef.current) return
+        const state = connection.connectionState
+        if (state === 'connected') {
+          settleConnected()
+        } else if (state === 'failed' || state === 'closed') {
+          recoverMedia('network')
+        }
+      })
+    }
+
     call.on('close', () => {
       if (callRef.current !== call) return
       callRef.current = null
-      setGuestCount((prev) => Math.max(0, prev - 1))
-      setRemoteStreams((prev) => prev.filter((s) => s !== remoteStreamRef.current))
-      remoteLost('The other camera disconnected. Tap Reconnect.')
+      setGuestCount(0)
+      setRemoteStreams([])
+      remoteLost('The other camera disconnected. Rebuilding the link…')
+      recoverMedia('network')
     })
     call.on('error', () => {
       if (callRef.current !== call) return
       callRef.current = null
-      remoteLost('The camera connection dropped. Tap Reconnect.')
+      remoteLost('The camera connection dropped. Rebuilding the link…')
+      recoverMedia('network')
     })
   }
 
@@ -335,8 +535,28 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       if (peerRef.current !== peer || !streamRef.current) return
       watchCall(peer.call(id, streamRef.current))
     })
+    // Either side may rebuild the media connection, so the guest answers
+    // incoming calls too — otherwise a host-initiated recovery rings into
+    // nothing.
+    peer.on('call', (call) => {
+      if (peerRef.current !== peer || !streamRef.current) return
+      call.answer(streamRef.current)
+      watchCall(call)
+    })
     peer.on('error', (peerError) => {
       if (peerRef.current !== peer) return
+      const signalTypes = [
+        'network',
+        'server-error',
+        'socket-error',
+        'socket-closed',
+      ]
+      if (peerError.type && signalTypes.includes(peerError.type)) {
+        recoverMedia('signal')
+        return
+      }
+      // Mid-recovery errors are expected; the ladder handles them.
+      if (recoveringRef.current) return
       setReconnecting(false)
       const message =
         peerError.type === 'peer-unavailable'
@@ -348,9 +568,23 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       setStatus('Live room connection failed.')
     })
     peer.on('disconnected', () => {
-      if (peerRef.current !== peer || !callRef.current) return
-      setError('Lost the room signal. Tap Reconnect.')
-      setStatus('Signalling connection lost.')
+      if (peerRef.current !== peer) return
+      setLinkIssue('signal')
+      setError('')
+      setStatus('Room signal lost — reconnecting to the room server…')
+      try {
+        peer.reconnect?.()
+      } catch {
+        // The timed recheck below covers a reconnect that cannot start.
+      }
+      window.setTimeout(() => {
+        if (peerRef.current !== peer) return
+        if (peer.disconnected || peer.open === false) {
+          recoverMedia('signal')
+        } else if (!remoteStreamRef.current) {
+          recoverMedia('signal')
+        }
+      }, 3000)
     })
   }
 
@@ -483,7 +717,8 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
         return
       }
       if (Date.now() - lastMoved > 7000) {
-        remoteLost('The other camera froze. Tap Reconnect to try again.')
+        remoteLost('The other camera froze. Rebuilding the link…')
+        recoverMedia('network')
       }
     }, 1000)
     return () => {
@@ -493,21 +728,26 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remoteReady])
 
+  // Supervisor: while there is no picture, keep rebuilding the link instead of
+  // sitting on a dead one. recoverMedia stops itself after its attempt limit
+  // and says which half of the link kept failing.
   useEffect(() => {
-    if (!room || remoteReady || error) return
-    const timer = window.setTimeout(
-      () => {
-        setError(
-          role === 'host'
-            ? 'No camera connection yet. Ask them to tap Reconnect, or copy the link again.'
-            : 'Could not connect the cameras. Tap Reconnect below.',
-        )
-        setStatus('Media connection timed out.')
-      },
-      role === 'host' ? 25000 : 15000,
-    )
-    return () => window.clearTimeout(timer)
-  }, [room, remoteReady, role, error])
+    if (!room || remoteReady) return
+    // A host who is simply waiting for the link to be opened is not a failure.
+    if (role === 'host' && !remotePeerRef.current) return
+    let interval: number | undefined
+    const grace = window.setTimeout(() => {
+      interval = window.setInterval(() => {
+        if (recoveringRef.current || remoteStreamRef.current) return
+        recoverMedia(recoveryRef.current.kind === 'signal' ? 'signal' : 'network')
+      }, 8000)
+    }, 12000)
+    return () => {
+      window.clearTimeout(grace)
+      if (interval) window.clearInterval(interval)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, remoteReady])
 
   const connectHost = (id: string) => {
     const Ctor = window.Peer
@@ -536,6 +776,18 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     })
     peer.on('error', (peerError) => {
       if (peerRef.current !== peer) return
+      const signalTypes = [
+        'network',
+        'server-error',
+        'socket-error',
+        'socket-closed',
+      ]
+              if (peerError.type && signalTypes.includes(peerError.type)) {
+        recoverMedia('signal')
+        return
+      }
+      // Mid-recovery errors are expected; the ladder handles them.
+      if (recoveringRef.current) return
       setReconnecting(false)
       const message =
         peerError.type === 'unavailable-id'
@@ -546,8 +798,22 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     })
     peer.on('disconnected', () => {
       if (peerRef.current !== peer) return
-      setError('Lost the room signal. Tap Reconnect.')
-      setStatus('Signalling connection lost.')
+      setLinkIssue('signal')
+      setError('')
+      setStatus('Room signal lost — reconnecting to the room server…')
+      try {
+        peer.reconnect?.()
+      } catch {
+        // The timed recheck below covers a reconnect that cannot start.
+      }
+      window.setTimeout(() => {
+        if (peerRef.current !== peer) return
+        if (peer.disconnected || peer.open === false) {
+          recoverMedia('signal')
+        } else if (!remoteStreamRef.current) {
+          recoverMedia('signal')
+        }
+      }, 3000)
     })
   }
 
@@ -569,6 +835,13 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
       setError('Camera is not ready. Allow camera access, then try again.')
       return
     }
+    // A manual retry starts the automatic ladder over again.
+    recoveryRef.current.attempts = 0
+    recoveryRef.current.kind = ''
+    recoveringRef.current = false
+    setAttempts(0)
+    setLinkIssue('')
+    clearRecoveryTimers()
     // Cancel any pending reconnect timeout to avoid races.
     if (reconnectRef.current) window.clearTimeout(reconnectRef.current)
     setReconnecting(true)
@@ -802,6 +1075,19 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
               <span className="live-guest-count"> · {guestCount} connected</span>
             )}
           </p>
+
+          {linkIssue && (
+            <p className="live-diagnosis" role="status">
+              <strong>{linkIssue === 'signal' ? 'Signal' : 'Network'}</strong>{' '}
+              {describeLink(linkIssue)}
+              {attempts > 0 && attempts <= MAX_RECOVERY_ATTEMPTS && (
+                <span className="live-diagnosis-count">
+                  {' '}
+                  Recovery {attempts} of {MAX_RECOVERY_ATTEMPTS}.
+                </span>
+              )}
+            </p>
+          )}
 
           {cameraBlocked && (
             <p className="live-tip" role="alert">

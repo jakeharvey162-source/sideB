@@ -2549,6 +2549,31 @@ input {
   color: var(--muted);
 }
 
+/* Says which half of the link broke, so "wait" and "change network" stop
+   looking like the same failure. */
+.live-diagnosis {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+  background: var(--accent-soft);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.live-diagnosis strong {
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.live-diagnosis-count {
+  color: var(--muted);
+}
+
 .live-note {
   font-family: var(--mono);
   font-size: 7px;
