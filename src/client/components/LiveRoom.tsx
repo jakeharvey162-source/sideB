@@ -232,11 +232,25 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
   }
 
   const attachRemote = (stream: MediaStream) => {
+    const video = remoteRef.current
+    // PeerJS emits 'stream' once per remote track — video first, then audio —
+    // and both events carry the same MediaStream. Treating the second one as a
+    // replacement stopped the tracks that had just started, which is why both
+    // sides saw an ended video track and a black frame.
+    if (remoteStreamRef.current === stream) {
+      if (video && video.srcObject !== stream) video.srcObject = stream
+      void video?.play().catch(() => undefined)
+      setRemoteReady(true)
+      setReconnecting(false)
+      setError('')
+      setStatus('Connected — you are both live.')
+      return
+    }
     // Track multiple remote streams for multi-guest support.
     setRemoteStreams((prev) => [...prev.filter((s) => s !== stream), stream])
     setGuestCount((prev) => Math.max(prev, 1))
-    const video = remoteRef.current
     if (!video) return
+    // Only the stream being replaced is stopped; the incoming one is live.
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop())
     remoteStreamRef.current = stream
     stream.getVideoTracks().forEach((track) => {
@@ -256,10 +270,14 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
     setReconnecting(false)
     setError('')
     setStatus('Connected — you are both live.')
-    // Mobile Safari can refuse to start a remote video until it is muted or a
-    // user taps it. Try immediately, then expose a tap-to-play overlay.
+    // Browsers block autoplay with sound, and a blocked play leaves the frame
+    // black. Fall back to a muted play so the picture always shows, and let
+    // the tap-to-play overlay turn the sound on.
     const start = () => {
-      void video.play().catch(() => undefined)
+      void video.play().catch(() => {
+        video.muted = true
+        void video.play().catch(() => undefined)
+      })
     }
     start()
     video.addEventListener('loadedmetadata', start, { once: true })
@@ -676,7 +694,15 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
                 muted
                 playsInline
                 onPlaying={() => setRemotePlaying(true)}
-                onClick={() => void remoteRef.current?.play().catch(() => undefined)}
+                onClick={() => {
+                  const remote = remoteRef.current
+                  if (!remote) return
+                  remote.muted = false
+                  void remote.play().catch(() => {
+                    remote.muted = true
+                    void remote.play().catch(() => undefined)
+                  })
+                }}
               />
               {!remoteReady && (
                 <div className="live-waiting">
@@ -688,7 +714,15 @@ export function LiveRoom({ draft, onClose, notify }: Props) {
                 <button
                   type="button"
                   className="live-play"
-                  onClick={() => void remoteRef.current?.play().catch(() => undefined)}
+                  onClick={() => {
+                    const remote = remoteRef.current
+                    if (!remote) return
+                    remote.muted = false
+                    void remote.play().catch(() => {
+                      remote.muted = true
+                      void remote.play().catch(() => undefined)
+                    })
+                  }}
                 >
                   Tap to start the video
                 </button>

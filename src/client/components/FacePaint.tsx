@@ -1007,15 +1007,29 @@ export function FacePaint({
   // One draw loop for the whole mirror: video, landmarks, both paint layers
   // and the face-picker outlines. There used to be a second loop that
   // composited the first layer only, so face 2's paint flickered against it.
-  facesRef.current = faces
-  faceLandmarksRef.current = faceLandmarks
-  activeFaceRef.current = activeFace
-  groupModeRef.current = groupMode
+  useEffect(() => {
+    facesRef.current = faces
+    faceLandmarksRef.current = faceLandmarks
+    activeFaceRef.current = activeFace
+    groupModeRef.current = groupMode
+  })
 
   useEffect(() => {
     let raf: number | null = null
     let retry: number | undefined
     let stopped = false
+
+    // Resizing a canvas clears its bitmap, so the dimensions only change when
+    // the camera itself changes size; otherwise paint is wiped mid-stroke.
+    const matchVideoSize = (
+      canvas: HTMLCanvasElement,
+      width: number,
+      height: number,
+    ) => {
+      if (canvas.width === width && canvas.height === height) return
+      canvas.width = width
+      canvas.height = height
+    }
 
     const drawFrame = () => {
       const mainCanvas = canvasRef.current
@@ -1023,38 +1037,24 @@ export function FacePaint({
       const video = videoEl.current
       if (!mainCanvas || !mainCtx || !video || !video.videoWidth) return
 
-    // Set canvas size to match video. Only when it actually changes: touching
-    // width clears the bitmap and would wipe the paint mid-stroke.
-    const targetW = video.videoWidth
-    const targetH = video.videoHeight
-    if (mainCanvas.width !== targetW) mainCanvas.width = targetW
-    if (mainCanvas.height !== targetH) mainCanvas.height = targetH
-    const paintCanvas = paintCanvasRef.current
-    if (paintCanvas && paintCanvas.width !== targetW) {
-      paintCanvas.width = targetW
-      paintCanvas.height = targetH
-    }
-    if (
-      paint2CtxRef.current &&
-      paint2CanvasRef.current &&
-      paint2CanvasRef.current.width !== targetW
-    ) {
-      paint2CanvasRef.current.width = targetW
-      paint2CanvasRef.current.height = targetH
-    }
+      const width = video.videoWidth
+      const height = video.videoHeight
+      matchVideoSize(mainCanvas, width, height)
+      const paintLayers = [
+        paintCanvasRef.current,
+        paint2CanvasRef.current,
+      ].filter((layer): layer is HTMLCanvasElement => !!layer)
+      paintLayers.forEach((layer) => matchVideoSize(layer, width, height))
 
-      // Draw video frame as background
-      mainCtx.drawImage(video, 0, 0, mainCanvas.width, mainCanvas.height)
+      // The camera frame sits underneath everything.
+      mainCtx.drawImage(video, 0, 0, width, height)
 
-      // Draw face landmarks
       if (faceLandmarksRef.current.length > 0) {
         mainCtx.fillStyle = '#00ff00'
         mainCtx.globalAlpha = 0.5
         faceLandmarksRef.current.forEach((lm: { x: number; y: number }) => {
-          const x = lm.x * mainCanvas.width
-          const y = lm.y * mainCanvas.height
           mainCtx.beginPath()
-          mainCtx.arc(x, y, 2, 0, Math.PI * 2)
+          mainCtx.arc(lm.x * width, lm.y * height, 2, 0, Math.PI * 2)
           mainCtx.fill()
         })
         mainCtx.globalAlpha = 1
@@ -1064,47 +1064,38 @@ export function FacePaint({
       // only place a layer gets composited, so the faces cannot flicker.
       mainCtx.globalAlpha = 1
       mainCtx.globalCompositeOperation = 'source-over'
-      ;[paintCanvasRef.current, paint2CanvasRef.current].forEach((layer) => {
-        if (layer && layer.width) {
-          mainCtx.drawImage(layer, 0, 0, mainCanvas.width, mainCanvas.height)
-        }
+      paintLayers.forEach((layer) => {
+        mainCtx.drawImage(layer, 0, 0, width, height)
       })
 
+      const faces = facesRef.current
+      if (!groupModeRef.current || faces.length < 2) return
+
       // Face picker outlines: which face is taking the next stroke
-      if (groupModeRef.current && facesRef.current.length > 1) {
-        facesRef.current.slice(0, 2).forEach((face, index) => {
-          const box = faceBox(face, mainCanvas.width, mainCanvas.height)
-          const active = index === activeFaceRef.current
-          mainCtx.save()
-          mainCtx.setLineDash([9, 7])
-          mainCtx.lineWidth = Math.max(2, mainCanvas.width * 0.004)
-          mainCtx.strokeStyle = active
-            ? 'rgba(255, 138, 61, 0.95)'
-            : 'rgba(255, 255, 255, 0.5)'
-          mainCtx.beginPath()
-          mainCtx.ellipse(
-            box.cx,
-            box.cy,
-            box.rx * 1.12,
-            box.ry * 1.1,
-            0,
-            0,
-            Math.PI * 2,
-          )
-          mainCtx.stroke()
-          mainCtx.setLineDash([])
-          mainCtx.fillStyle = active
-            ? 'rgba(255, 138, 61, 0.95)'
-            : 'rgba(0, 0, 0, 0.55)'
-          mainCtx.font = `${Math.round(mainCanvas.width * 0.05)}px sans-serif`
-          mainCtx.fillText(
-            String(index + 1),
-            box.cx - box.rx * 0.98,
-            box.cy - box.ry * 1.12,
-          )
-          mainCtx.restore()
-        })
-      }
+      faces.slice(0, 2).forEach((face, index) => {
+        const box = faceBox(face, width, height)
+        const active = index === activeFaceRef.current
+        mainCtx.save()
+        mainCtx.setLineDash([9, 7])
+        mainCtx.lineWidth = Math.max(2, width * 0.004)
+        mainCtx.strokeStyle = active
+          ? 'rgba(255, 138, 61, 0.95)'
+          : 'rgba(255, 255, 255, 0.5)'
+        mainCtx.beginPath()
+        mainCtx.ellipse(box.cx, box.cy, box.rx * 1.12, box.ry * 1.1, 0, 0, Math.PI * 2)
+        mainCtx.stroke()
+        mainCtx.setLineDash([])
+        mainCtx.fillStyle = active
+          ? 'rgba(255, 138, 61, 0.95)'
+          : 'rgba(0, 0, 0, 0.55)'
+        mainCtx.font = `${Math.round(width * 0.05)}px sans-serif`
+        mainCtx.fillText(
+          String(index + 1),
+          box.cx - box.rx * 0.98,
+          box.cy - box.ry * 1.12,
+        )
+        mainCtx.restore()
+      })
     }
 
     // A single rAF chain. The old pair scheduled each other on every frame,
